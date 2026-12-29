@@ -1091,6 +1091,103 @@ kbd {
   justify-content: center;
 }
 
+/* Phase 22: Dynamic Victory / Defeat Finish Sequence */
+.finish-card.victory {
+  border-color: rgba(255, 212, 92, 0.7);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7), 0 0 42px rgba(255, 174, 43, 0.28);
+}
+
+.finish-card.defeat {
+  border-color: rgba(255, 56, 85, 0.6);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.75), 0 0 36px rgba(255, 56, 85, 0.22);
+}
+
+.finish-hero-row {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 28px;
+  margin-bottom: 14px;
+}
+
+.grade-badge {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 68px;
+  height: 68px;
+  border: 2px solid var(--amber);
+  background: rgba(255, 174, 43, 0.14);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
+
+.grade-badge.grade-s {
+  border-color: #ffe066;
+  background: linear-gradient(135deg, rgba(255, 224, 102, 0.26), rgba(42, 232, 255, 0.2));
+  box-shadow: 0 0 24px rgba(255, 224, 102, 0.45);
+}
+
+.grade-badge.grade-a {
+  border-color: var(--cyan);
+  background: rgba(42, 232, 255, 0.16);
+}
+
+.grade-badge.grade-b {
+  border-color: var(--amber);
+}
+
+.grade-badge.grade-c {
+  border-color: #6c8096;
+  background: rgba(148, 179, 214, 0.08);
+}
+
+.grade-sub {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--text-dim);
+}
+
+.grade-letter {
+  font-family: var(--font-display);
+  font-size: 32px;
+  font-weight: 900;
+  font-style: italic;
+  line-height: 1;
+  color: #fff;
+}
+
+.res-feedback {
+  margin-bottom: 12px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: #ffd1d9;
+  background: rgba(255, 56, 85, 0.14);
+  border: 1px solid rgba(255, 56, 85, 0.4);
+}
+
+.res-unlocks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.unlock-pill {
+  padding: 4px 12px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #091018;
+  background: linear-gradient(90deg, #ffe066, var(--cyan));
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+}
+
 /* Finish Card */
 .finish-card {
   width: min(640px, 94vw);

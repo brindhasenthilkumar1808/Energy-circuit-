@@ -72,6 +72,7 @@ const els = {
   btnResume: $('btn-resume'),
   btnRestartPause: $('btn-restart-pause'),
   btnQuit: $('btn-quit'),
+  btnNextLevel: $('btn-next-level'),
   btnRaceAgain: $('btn-race-again'),
   btnBackTitle: $('btn-back-title'),
 };
@@ -216,6 +217,27 @@ function showTitle() {
   els.vigShock.style.opacity = '0';
 }
 
+function computePerformanceGrade(eng) {
+  let pts = 0;
+  if (eng.rank === 1) pts += 45;
+  else if (eng.rank <= 3) pts += 30;
+  else pts += 12;
+  pts += Math.min(25, eng.getEnergyRoutePercent() * 0.6);
+  pts += Math.min(20, (eng.peakChain - 1) * 10);
+  pts -= Math.min(20, eng.shockCount * 4);
+  if (pts >= 74) return 'S';
+  if (pts >= 56) return 'A';
+  if (pts >= 38) return 'B';
+  return 'C';
+}
+
+function getFailureFeedback(eng) {
+  if (eng.shockCount >= 4) return 'TOO MANY ARC SHOCKS SPILLED YOUR ENERGY · STEER CLEAR OF CRIMSON GATES';
+  if (eng.getEnergyRoutePercent() < 18) return 'LOW CONDUIT TIME · HUG AMBER SIDE LANES TO CHARGE FASTER BURSTS';
+  if (eng.burstsTriggered < 2) return 'UNUSED RESERVE · TAP SPACE TO CONVERT 25 EU INTO SURGE BURSTS';
+  return 'CLOSE FINISH · CHAIN SIDE-LANE SUPER CELLS FOR EXTENDED OVERDRIVE';
+}
+
 function showFinishScreen() {
   sound.stopMusic();
   const outcome = progress.recordRace(selectedTrackId, {
@@ -231,7 +253,73 @@ function showFinishScreen() {
   buildTrackSelector();
   buildCraftSelector();
   els.finishScreen.classList.remove('hidden');
-  const suffix = outcome.isNewTimeRecord ? ' ★ NEW BEST' : '';
+
+  const isVictory = engine.rank <= 3;
+  const finishCard = $('finish-card');
+  const resBanner = $('res-banner');
+  const resRankLabel = $('res-rank-label');
+  const resGrade = $('res-grade');
+  const resGradeBadge = $('res-grade-badge');
+  const resFeedback = $('res-feedback');
+  const resUnlocks = $('res-unlocks');
+
+  if (finishCard) {
+    finishCard.className = `modal-card finish-card ${isVictory ? 'victory' : 'defeat'}`;
+  }
+  if (resBanner) {
+    resBanner.textContent =
+      engine.rank === 1
+        ? `CHAMPIONSHIP VICTORY · ${engine.track.name}`
+        : isVictory
+        ? `PODIUM FINISH · ${engine.track.name}`
+        : `SYSTEM OVERRUN · ${engine.track.name}`;
+  }
+  if (resRankLabel) {
+    resRankLabel.textContent = isVictory ? 'VICTORY' : 'FINISHED';
+  }
+  const grade = computePerformanceGrade(engine);
+  if (resGrade && resGradeBadge) {
+    resGrade.textContent = grade;
+    resGradeBadge.className = `grade-badge grade-${grade.toLowerCase()}`;
+  }
+
+  // Contextual failure feedback on non-podium finishes
+  if (resFeedback) {
+    if (!isVictory) {
+      resFeedback.textContent = getFailureFeedback(engine);
+      resFeedback.classList.remove('hidden');
+    } else {
+      resFeedback.classList.add('hidden');
+    }
+  }
+
+  // Show unlocked vehicles, achievements & new personal records
+  if (resUnlocks) {
+    const badges = [];
+    if (outcome.isNewTimeRecord) badges.push('★ NEW BEST TIME');
+    if (outcome.isNewScoreRecord) badges.push('★ NEW BEST SCORE');
+    for (const c of outcome.newlyUnlockedCrafts) badges.push(`UNLOCKED: ${c}`);
+    for (const a of outcome.newlyUnlockedAchievements) badges.push(`ACHIEVEMENT: ${a}`);
+    if (badges.length > 0) {
+      resUnlocks.innerHTML = badges.map((b) => `<span class="unlock-pill">${b}</span>`).join('');
+      resUnlocks.classList.remove('hidden');
+    } else {
+      resUnlocks.classList.add('hidden');
+    }
+  }
+
+  // Offer seamless Next Level button through the 5-level championship ladder!
+  const nextOrder = ['training', 'split_stream', 'voltage_overview', 'reactor_run', 'breaker'];
+  const curIdx = nextOrder.indexOf(selectedTrackId);
+  if (els.btnNextLevel) {
+    if (isVictory && curIdx >= 0 && curIdx < nextOrder.length - 1) {
+      els.btnNextLevel.classList.remove('hidden');
+    } else {
+      els.btnNextLevel.classList.add('hidden');
+    }
+  }
+
+  const suffix = outcome.isNewTimeRecord ? ' ★' : '';
   els.resPos.textContent = ordinal(engine.rank);
   els.resTime.textContent = `${formatTime(engine.raceTime)}${suffix}`;
   els.resBest.textContent = formatTime(engine.bestLapTime);
@@ -531,6 +619,18 @@ window.addEventListener('resize', () => renderer.resize());
 
 // Button bindings
 els.btnStart.addEventListener('click', startNewRace);
+if (els.btnNextLevel) {
+  els.btnNextLevel.addEventListener('click', () => {
+    const nextOrder = ['training', 'split_stream', 'voltage_overview', 'reactor_run', 'breaker'];
+    const curIdx = nextOrder.indexOf(selectedTrackId);
+    if (curIdx >= 0 && curIdx < nextOrder.length - 1) {
+      selectedTrackId = nextOrder[curIdx + 1];
+      engine.setTrack(createSelectedTrack(selectedTrackId));
+      buildTrackSelector();
+    }
+    startNewRace();
+  });
+}
 els.btnRaceAgain.addEventListener('click', startNewRace);
 els.btnRestartPause.addEventListener('click', startNewRace);
 els.btnQuit.addEventListener('click', showTitle);

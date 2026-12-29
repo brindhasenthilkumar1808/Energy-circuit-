@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+ustomizatio<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
@@ -192,14 +192,22 @@
       </div>
     </div>
 
-    <!-- Finish / Results Overlay -->
+    <!-- Finish / Victory & Defeat Sequence Overlay -->
     <div id="finish-screen" class="overlay-screen overlay-dim hidden">
-      <div class="modal-card finish-card">
-        <div class="sector-tag">CHECKERED FLAG · HELIOS LOOP</div>
-        <div class="finish-rank-row">
-          <span class="finish-rank-label">FINISH</span>
-          <span id="res-pos" class="finish-rank-num">1ST</span>
+      <div id="finish-card" class="modal-card finish-card">
+        <div id="res-banner" class="sector-tag">CHECKERED FLAG · HELIOS LOOP</div>
+        <div class="finish-hero-row">
+          <div class="finish-rank-row">
+            <span id="res-rank-label" class="finish-rank-label">FINISH</span>
+            <span id="res-pos" class="finish-rank-num">1ST</span>
+          </div>
+          <div id="res-grade-badge" class="grade-badge grade-s">
+            <span class="grade-sub">GRADE</span>
+            <span id="res-grade" class="grade-letter">S</span>
+          </div>
         </div>
+        <div id="res-feedback" class="res-feedback hidden"></div>
+        <div id="res-unlocks" class="res-unlocks hidden"></div>
         <div class="stats-grid">
           <div class="stat-cell">
             <span class="label">TOTAL TIME</span>
@@ -240,6 +248,7 @@
         </div>
         <div id="res-standings" class="standings-list"></div>
         <div class="modal-actions row">
+          <button id="btn-next-level" class="btn-primary hidden">NEXT LEVEL ▶</button>
           <button id="btn-race-again" class="btn-primary">RACE AGAIN</button>
           <button id="btn-back-title" class="btn-secondary">CHASSIS</button>
         </div>

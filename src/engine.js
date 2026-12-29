@@ -363,10 +363,21 @@ export class RaceEngine {
     }
 
     if (this.mode === 'finished') {
-      // Gentle coast-down behind results modal
+      // Gentle coast-down + dynamic Victory celebration sparks behind finish card!
       this.speed = Math.max(0, this.speed - 4800 * dt);
       this.position = (this.position + this.speed * dt) % this.track.totalLength;
       this.skyOffset += findSegment(this.track, this.position).curve * (this.speed / GAME_CONFIG.maxSpeed) * dt * 0.08;
+      if (this.rank <= 3 && Math.random() < 0.28) {
+        const colors = ['#ffe066', '#2ae8ff', '#ffae2b', '#ffffff'];
+        const col = colors[Math.floor(Math.random() * colors.length)];
+        this.spawnBurst(
+          viewportW * (0.15 + Math.random() * 0.7),
+          viewportH * (0.18 + Math.random() * 0.42),
+          col,
+          12,
+          290
+        );
+      }
       this.sound.updateContinuous({ active: false });
       return;
     }
@@ -1122,8 +1133,13 @@ export class RaceEngine {
 
   finishRace() {
     this.mode = 'finished';
-    this.sound.playLap(true);
     this.boosting = false;
+    this.updateRank();
+    if (this.rank <= 3) {
+      this.sound.playLap(true);
+    } else {
+      this.sound.playDeplete();
+    }
 
     const all = [
       { name: `${this.craft.name} (YOU)`, totalDistance: this.totalDistance, time: this.raceTime, isPlayer: true },
