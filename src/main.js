@@ -1,6 +1,8 @@
 // ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
 
 import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
+import { buildHeliosLoop } from './track.js';
+import { generateTrack, GENERATOR_PRESETS } from './generator.js';
 import { SoundEngine } from './audio.js';
 import { RaceEngine } from './engine.js';
 import { RaceRenderer } from './renderer.js';
@@ -17,6 +19,7 @@ const els = {
   countdownOverlay: $('countdown-overlay'),
   countdownText: $('countdown-text'),
   craftCards: $('craft-cards'),
+  trackPills: $('track-pills'),
   // Vignettes
   vigBoost: $('vignette-boost'),
   vigConduit: $('vignette-conduit'),
@@ -64,8 +67,38 @@ const engine = new RaceEngine(sound);
 const renderer = new RaceRenderer(els.canvas);
 
 let selectedCraftId = CRAFT_PRESETS[0].id;
+let selectedTrackId = 'helios_loop';
 let prevMode = engine.mode;
 let lastCountdownShown = '';
+
+const TRACK_OPTIONS = [
+  { id: 'helios_loop', label: '01 · HELIOS LOOP' },
+  { id: 'volt_canyon', label: '02 · VOLT CANYON' },
+  { id: 'apex_sector', label: '03 · RANDOM GEN' },
+];
+
+function createSelectedTrack(id) {
+  if (id === 'volt_canyon') return generateTrack(GENERATOR_PRESETS.volt_canyon);
+  if (id === 'apex_sector') return generateTrack({ ...GENERATOR_PRESETS.apex_sector, seed: undefined });
+  return buildHeliosLoop();
+}
+
+function buildTrackSelector() {
+  if (!els.trackPills) return;
+  els.trackPills.innerHTML = '';
+  for (const opt of TRACK_OPTIONS) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `track-pill${opt.id === selectedTrackId ? ' selected' : ''}`;
+    btn.textContent = opt.label;
+    btn.addEventListener('click', () => {
+      selectedTrackId = opt.id;
+      engine.setTrack(createSelectedTrack(opt.id));
+      buildTrackSelector();
+    });
+    els.trackPills.appendChild(btn);
+  }
+}
 
 function formatTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '--:--.--';
@@ -112,6 +145,9 @@ function buildCraftSelector() {
 function startNewRace() {
   sound.unlock();
   engine.setCraft(selectedCraftId);
+  if (selectedTrackId === 'apex_sector') {
+    engine.setTrack(createSelectedTrack('apex_sector'));
+  }
   engine.startRace();
   els.titleScreen.classList.add('hidden');
   els.pauseScreen.classList.add('hidden');
@@ -414,5 +450,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+buildTrackSelector();
 buildCraftSelector();
 requestAnimationFrame(frame);

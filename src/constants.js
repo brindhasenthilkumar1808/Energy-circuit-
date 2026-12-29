@@ -215,4 +215,29 @@ export const ENERGY_ROUTE_TYPES = {
       speedBonus: GAME_CONFIG.conduitBonusSpeed * 0.92,
     },
   },
+  // Phase 6: Narrow Dangerous Side Energy Lanes packed with Super Cells & hazardous barriers!
+  DANGER_LANE_LEFT: {
+    id: 'DANGER_LANE_LEFT',
+    label: 'DANGER LANE · LEFT',
+    isDangerLane: true,
+    xMin: -0.96,
+    xMax: -0.58, // narrow outer corridor!
+    color: '#ff9d1a',
+    coreColor: '#fff1a6',
+    hazardSide: -1,
+    chargeRate: GAME_CONFIG.arcChargeConduit * 1.25,
+    speedBonus: GAME_CONFIG.conduitBonusSpeed * 1.25,
+  },
+  DANGER_LANE_RIGHT: {
+    id: 'DANGER_LANE_RIGHT',
+    label: 'DANGER LANE · RIGHT',
+    isDangerLane: true,
+    xMin: 0.58,
+    xMax: 0.96, // narrow outer corridor!
+    color: '#ff9d1a',
+    coreColor: '#fff1a6',
+    hazardSide: 1,
+    chargeRate: GAME_CONFIG.arcChargeConduit * 1.25,
+    speedBonus: GAME_CONFIG.conduitBonusSpeed * 1.25,
+  },
 };

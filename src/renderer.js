@@ -165,41 +165,51 @@ export class RaceRenderer {
           if (pk.collected) continue;
           const px = seg.p1.screen.x + scale * pk.offset * roadWidth * width * 0.5;
           const py = seg.p1.screen.y;
-          const r = Math.max(3, 62 * scale * width * 0.5);
-          if (py < seg.clip && r >= 3 && r < 90) {
-            const bob = Math.sin(state.time * 6 + seg.index * 0.4) * (r * 0.25);
-            ctx.save();
-            ctx.globalAlpha = Math.max(0.25, Math.min(1, seg.fog * 1.2));
-            // Hover glow shadow on deck
-            ctx.fillStyle = pk.color;
-            ctx.globalAlpha *= 0.35;
-            ctx.beginPath();
-            ctx.ellipse(px, py - r * 0.1, r * 0.85, r * 0.28, 0, 0, Math.PI * 2);
-            ctx.fill();
-            // Floating diamond ARC cell
-            ctx.globalAlpha = 0.95;
-            ctx.translate(px, py - r * 1.35 + bob);
-            ctx.shadowColor = pk.color;
-            ctx.shadowBlur = 14;
-            ctx.fillStyle = pk.color;
-            ctx.beginPath();
-            ctx.moveTo(0, -r);
-            ctx.lineTo(r * 0.72, 0);
-            ctx.lineTo(0, r);
-            ctx.lineTo(-r * 0.72, 0);
-            ctx.closePath();
-            ctx.fill();
-            // Hot white core
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.moveTo(0, -r * 0.48);
-            ctx.lineTo(r * 0.34, 0);
-            ctx.lineTo(0, r * 0.48);
-            ctx.lineTo(-r * 0.34, 0);
-            ctx.closePath();
-            ctx.fill();
-            ctx.restore();
-          }
+            const r = Math.max(3, (pk.super ? 84 : 62) * scale * width * 0.5);
+            if (py < seg.clip && r >= 3 && r < 110) {
+              const bob = Math.sin(state.time * 6 + seg.index * 0.4) * (r * 0.25);
+              ctx.save();
+              ctx.globalAlpha = Math.max(0.25, Math.min(1, seg.fog * 1.2));
+              // Hover glow shadow on deck
+              ctx.fillStyle = pk.color;
+              ctx.globalAlpha *= 0.38;
+              ctx.beginPath();
+              ctx.ellipse(px, py - r * 0.1, r * 0.9, r * 0.28, 0, 0, Math.PI * 2);
+              ctx.fill();
+              // Floating diamond ARC cell (with pulsing halo ring for SUPER cells inside danger lanes!)
+              ctx.globalAlpha = 0.98;
+              ctx.translate(px, py - r * 1.35 + bob);
+              if (pk.super) {
+                ctx.save();
+                ctx.strokeStyle = '#ff5e2b';
+                ctx.lineWidth = Math.max(1.8, r * 0.12);
+                ctx.globalAlpha = 0.72 + 0.28 * Math.sin(state.time * 14);
+                ctx.beginPath();
+                ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+              }
+              ctx.shadowColor = pk.color;
+              ctx.shadowBlur = pk.super ? 22 : 14;
+              ctx.fillStyle = pk.color;
+              ctx.beginPath();
+              ctx.moveTo(0, -r);
+              ctx.lineTo(r * 0.72, 0);
+              ctx.lineTo(0, r);
+              ctx.lineTo(-r * 0.72, 0);
+              ctx.closePath();
+              ctx.fill();
+              // Hot white core
+              ctx.fillStyle = '#ffffff';
+              ctx.beginPath();
+              ctx.moveTo(0, -r * 0.48);
+              ctx.lineTo(r * 0.34, 0);
+              ctx.lineTo(0, r * 0.48);
+              ctx.lineTo(-r * 0.34, 0);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
         }
       }
 
@@ -682,7 +692,19 @@ export class RaceRenderer {
     ctx.save();
     ctx.globalAlpha = Math.max(0.2, Math.min(1, fog * 1.15));
 
-    if (sp.type === 'barrier_block') {
+    if (sp.type === 'lane_hazard') {
+      // Narrow dangerous energy lane barrier gate — pulsing crimson plasma slats!
+      const flicker = 0.72 + 0.28 * Math.sin(time * 32 + x * 0.1);
+      ctx.fillStyle = '#1b1019';
+      ctx.fillRect(x - w * 0.5, drawTop, w * 0.16, actualH);
+      ctx.fillRect(x + w * 0.34, drawTop, w * 0.16, actualH);
+      ctx.fillStyle = PALETTE.crimson;
+      ctx.globalAlpha *= flicker;
+      ctx.fillRect(x - w * 0.34, drawTop + actualH * 0.16, w * 0.68, Math.max(3, actualH * 0.16));
+      ctx.fillRect(x - w * 0.34, drawTop + actualH * 0.48, w * 0.68, Math.max(3, actualH * 0.16));
+      ctx.fillStyle = '#fff0f3';
+      ctx.fillRect(x - w * 0.34, drawTop + actualH * 0.21, w * 0.68, Math.max(1.5, actualH * 0.05));
+    } else if (sp.type === 'barrier_block') {
       // Armored lane blocker obstacle with glowing crimson hazard chevrons
       ctx.fillStyle = '#18131d';
       ctx.fillRect(x - w * 0.5, drawTop, w, actualH);

@@ -167,6 +167,65 @@ export function buildHeliosLoop() {
     }
   }
 
+  // Phase 6: Narrow Dangerous Side Energy Lane helper (Super Cells + alternating hazardous barriers)
+  function markDangerLane(startIdx, endIdx, side) {
+    const rt = side < 0 ? ENERGY_ROUTE_TYPES.DANGER_LANE_LEFT : ENERGY_ROUTE_TYPES.DANGER_LANE_RIGHT;
+    const laneCenter = (rt.xMin + rt.xMax) * 0.5;
+    if (startIdx >= 2) {
+      segments[startIdx - 2].gantry = {
+        type: 'danger',
+        label: side < 0 ? '◀ DANGER LANE · SUPER CELLS' : 'DANGER LANE · SUPER CELLS ▶',
+        color: PALETTE.crimson,
+      };
+    }
+    for (let i = startIdx; i < endIdx && i < segments.length; i++) {
+      const seg = segments[i];
+      const local = i - startIdx;
+      seg.route = rt;
+
+      // Outer crimson plasma fence posts along the narrow corridor
+      if (local % 4 === 0) {
+        seg.sprites.push({
+          type: 'plasma_post',
+          offset: side * 1.05,
+          width: 92,
+          height: 430,
+          hazard: true,
+        });
+      }
+
+      // Alternating rhythm: valuable SUPER CELL followed by a hazardous barrier gate inside the lane!
+      // Drivers must dive in, snag the cell, and deliberately steer clear of the barrier!
+      if (local % 14 === 4) {
+        seg.pickups.push({
+          offset: laneCenter,
+          collected: false,
+          color: '#ffe066',
+          value: 16,
+          super: true,
+        });
+      } else if (local % 14 === 11 && local < endIdx - startIdx - 5) {
+        seg.sprites.push({
+          type: 'lane_hazard',
+          offset: laneCenter,
+          width: 290,
+          height: 220,
+          hazard: true,
+          halfHit: 0.16,
+        });
+      }
+    }
+    // Exit payoff surge pad if player survives the lane!
+    const exitStart = Math.max(startIdx, endIdx - 4);
+    for (let i = exitStart; i < endIdx && i < segments.length; i++) {
+      segments[i].boostPad = {
+        xMin: rt.xMin,
+        xMax: rt.xMax,
+        color: PALETTE.amber,
+      };
+    }
+  }
+
   function addCheckpoint(idx, id, label, color = PALETTE.cyan) {
     if (idx < 0 || idx >= segments.length) return;
     segments[idx].checkpoint = { id, label, color };
@@ -182,11 +241,11 @@ export function buildHeliosLoop() {
   addRoad(0, 62, 0, 0, 0, { section: 'HELIOS HIGHWAY' });
   const s1End = segments.length;
 
-  // 2. Right Sweeping Bank with OUTER LEFT AMBER CONDUIT
+  // 2. Right Sweeping Bank with DANGEROUS LEFT SIDE ENERGY LANE (Super Cells + barriers!)
   const r2Start = segments.length;
-  addRoad(18, 66, 18, 2.7, 16, { section: 'SOLAR BANK' });
+  addRoad(18, 66, 18, 2.7, 16, { section: 'SOLAR BANK · DANGER LANE' });
   const r2End = segments.length;
-  markEnergyRoute(r2Start + 8, r2End - 6, ENERGY_ROUTE_TYPES.LEFT_CONDUIT, { exitBoost: true });
+  markDangerLane(r2Start + 8, r2End - 6, -1);
 
   // 3. Crest & Drop -> Branching Fork Alpha (DUAL-DECK SPLIT!)
   addRoad(12, 26, 12, -1.0, -24, { section: 'APEX DROP' });
@@ -195,11 +254,11 @@ export function buildHeliosLoop() {
   const b1End = segments.length;
   markBranchSplit(b1Start + 10, b1End - 6, 'OVERCHARGE  |  EXPRESS');
 
-  // 4. Hard Left Curve with OUTER RIGHT CONDUIT
+  // 4. Hard Left Curve with DANGEROUS RIGHT SIDE ENERGY LANE (Super Cells + barriers!)
   const r4Start = segments.length;
-  addRoad(20, 72, 18, -3.3, 22, { section: 'TURBINE SWEEP' });
+  addRoad(20, 72, 18, -3.3, 22, { section: 'TURBINE SWEEP · DANGER LANE' });
   const r4End = segments.length;
-  markEnergyRoute(r4Start + 10, r4End - 6, ENERGY_ROUTE_TYPES.RIGHT_CONDUIT, { exitBoost: true });
+  markDangerLane(r4Start + 10, r4End - 6, 1);
 
   // 5. Rolling Industrial S-Curves + Narrow Plasma Chute
   const c1Start = segments.length;

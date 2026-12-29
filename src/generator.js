@@ -221,32 +221,53 @@ export function generateTrack(options = {}) {
     } else if (type === 'curve_left' || type === 'curve_right') {
       const sign = type === 'curve_left' ? -1 : 1;
       const curve = sign * (2.2 + rng() * 1.45);
-      const widthScale = rng() < 0.45 ? 0.88 : 1.02;
-      const lanes = widthScale < 0.92 ? 4 : 5;
-      addRoad(18, 56, 18, curve, yDelta, widthScale, lanes, type === 'curve_left' ? 'VOLT ARC WEST' : 'SOLAR ARC EAST');
+      const widthScale = rng() < 0.45 ? 0.9 : 1.04;
+      const lanes = widthScale < 0.94 ? 4 : 5;
+      addRoad(18, 56, 18, curve, yDelta, widthScale, lanes, type === 'curve_left' ? 'VOLT ARC · DANGER LANE' : 'SOLAR ARC · DANGER LANE');
       const endIdx = segments.length;
-      const rt = sign > 0 ? ENERGY_ROUTE_TYPES.LEFT_CONDUIT : ENERGY_ROUTE_TYPES.RIGHT_CONDUIT;
+      // Narrow dangerous side energy lane packed with Super Cells + hazardous barrier gates!
+      const rt = sign > 0 ? ENERGY_ROUTE_TYPES.DANGER_LANE_LEFT : ENERGY_ROUTE_TYPES.DANGER_LANE_RIGHT;
+      const laneCenter = (rt.xMin + rt.xMax) * 0.5;
       for (let i = startIdx + 8; i < endIdx - 6; i++) {
+        const local = i - (startIdx + 8);
         segments[i].route = rt;
-        if ((i - startIdx) % 4 === 0) {
+        if (local % 4 === 0) {
           segments[i].sprites.push({
             type: 'plasma_post',
-            offset: rt.hazardSide * 1.07,
-            width: 90,
-            height: 410,
+            offset: rt.hazardSide * 1.05,
+            width: 92,
+            height: 430,
             hazard: true,
           });
         }
+        if (local % 14 === 4) {
+          segments[i].pickups.push({
+            offset: laneCenter,
+            collected: false,
+            color: '#ffe066',
+            value: 16,
+            super: true,
+          });
+        } else if (local % 14 === 11 && i < endIdx - 12) {
+          segments[i].sprites.push({
+            type: 'lane_hazard',
+            offset: laneCenter,
+            width: 290,
+            height: 220,
+            hazard: true,
+            halfHit: 0.16,
+          });
+        }
         if (i >= endIdx - 10 && i <= endIdx - 7) {
-          const mid = (rt.xMin + rt.xMax) * 0.5;
-          segments[i].boostPad = { xMin: mid - 0.2, xMax: mid + 0.2, color: PALETTE.amber };
+          segments[i].boostPad = { xMin: rt.xMin, xMax: rt.xMax, color: PALETTE.amber };
         }
       }
-      if (startIdx + 8 < segments.length) {
-        segments[startIdx + 8].gantry = { type: 'danger', label: 'CONDUIT ARC', color: PALETTE.amber };
-      }
-      if (rng() < energyDensity) {
-        sprinkleEnergyOrbs(startIdx + 12, endIdx - 10, (rt.xMin + rt.xMax) * 0.5, 5, PALETTE.amber);
+      if (startIdx + 6 < segments.length) {
+        segments[startIdx + 6].gantry = {
+          type: 'danger',
+          label: sign > 0 ? '◀ DANGER LANE · SUPER CELLS' : 'DANGER LANE · SUPER CELLS ▶',
+          color: PALETTE.crimson,
+        };
       }
     } else if (type === 'plasma_chute') {
       addRoad(10, 58, 10, (rng() - 0.5) * 0.6, yDelta, 0.82, 3, 'PLASMA CHUTE');

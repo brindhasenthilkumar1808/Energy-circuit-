@@ -58,6 +58,8 @@ export class RaceEngine {
     this.totalDistance = 0;
     this.maxSpeedKmh = 0;
     this.energyRouteTime = 0;
+    this.cellsCollected = 0;
+    this.superCellsCollected = 0;
     this.shockCount = 0;
     this.callout = null; // { text, tone, timer }
     this.lastSection = '';
@@ -77,6 +79,21 @@ export class RaceEngine {
   setCraft(craftId) {
     const found = CRAFT_PRESETS.find((c) => c.id === craftId);
     if (found) this.craft = found;
+  }
+
+  setTrack(trackObj) {
+    this.track = trackObj;
+    this.position = 0;
+    this.playerX = 0;
+    this.spawnRivals();
+  }
+
+  resetPickups() {
+    for (const seg of this.track.segments) {
+      if (seg.pickups) {
+        for (const pk of seg.pickups) pk.collected = false;
+      }
+    }
   }
 
   spawnRivals() {
@@ -133,12 +150,15 @@ export class RaceEngine {
     this.totalDistance = 0;
     this.maxSpeedKmh = 0;
     this.energyRouteTime = 0;
+    this.cellsCollected = 0;
+    this.superCellsCollected = 0;
     this.shockCount = 0;
     this.callout = null;
     this.particles = [];
     this.exhaustRings = [];
     this.ringSpawnTimer = 0;
     this.standings = [];
+    this.resetPickups();
     this.spawnRivals();
     this.triggerCallout('GRID LOCKED', 'amber', 1.4);
   }
@@ -361,6 +381,31 @@ export class RaceEngine {
       this.spawnBurst(viewportW * 0.5, viewportH * 0.4, playerSeg.checkpoint.color, 16, 360);
     }
 
+    // Floating Energy Cell Pickups (Super Cells inside Danger Lanes grant massive rewards!)
+    if (playerSeg.pickups && playerSeg.pickups.length > 0) {
+      for (const pk of playerSeg.pickups) {
+        if (!pk.collected && Math.abs(this.playerX - pk.offset) < (pk.super ? 0.24 : 0.22)) {
+          pk.collected = true;
+          this.cellsCollected += 1;
+          this.arc = Math.min(100, this.arc + pk.value);
+          if (pk.super) {
+            this.superCellsCollected += 1;
+            this.conduitStreakTime += 0.8;
+            this.chain = Math.min(3.0, this.chain + 0.25);
+            this.peakChain = Math.max(this.peakChain, this.chain);
+            this.speed += 760;
+            this.sound.playSuperCollect();
+            this.triggerCallout(`SUPER CELL  +${pk.value}% ARC`, 'amber', 0.95);
+            this.spawnBurst(viewportW * 0.5, viewportH * 0.82, '#ffe066', 18, 360);
+          } else {
+            this.speed += 340;
+            this.sound.playCollect();
+            this.spawnBurst(viewportW * 0.5, viewportH * 0.82, pk.color, 9, 240);
+          }
+        }
+      }
+    }
+
     // 3. Boost Pad Trigger
     const checkPad = (pad) =>
       pad && this.playerX >= pad.xMin && this.playerX <= pad.xMax;
@@ -500,13 +545,13 @@ export class RaceEngine {
     if (this.shockTimer > 0) this.shockTimer -= dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.4);
 
-    // Outer barriers at track edge (|playerX| > 1.02)
-    if (Math.abs(this.playerX) > 1.02) {
+    // Outer barriers respect dynamic per-segment lane widthScale!
+    const roadEdge = (playerSeg.widthScale || 1.0) * 1.02;
+    if (Math.abs(this.playerX) > roadEdge) {
       const side = Math.sign(this.playerX);
       const hitHazard = playerSeg.route && playerSeg.route.hazardSide === side;
       const impactNormalVel = Math.abs(this.lateralVel);
-      this.playerX = side * 0.99;
-      // Restitution bounce away from barrier
+      this.playerX = side * (roadEdge - 0.03);
       this.lateralVel = -side * Math.max(0.65, impactNormalVel * PHYSICS.wallRestitution);
       if (this.shockTimer <= 0) {
         this.applyShock(hitHazard ? 1.0 : Math.min(0.8, 0.45 + impactNormalVel * 0.18), viewportW, viewportH);
@@ -543,6 +588,7 @@ export class RaceEngine {
 
     if (this.position < prevPos) {
       this.lastCheckpointId = 0;
+      this.resetPickups();
       const lapDuration = this.raceTime - this.lapStartTime;
       if (lapDuration > 8) {
         this.bestLapTime = Math.min(this.bestLapTime, lapDuration);
