@@ -28,6 +28,8 @@ export function buildHeliosLoop() {
       p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
       p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
       curve,
+      widthScale: meta.widthScale ?? 1.0,
+      laneCount: meta.laneCount ?? GAME_CONFIG.lanes,
       section: meta.section || 'HELIOS HIGHWAY',
       route: meta.route || null,
       splitWarning: false, // painted approach arrows ahead of branching forks
@@ -36,6 +38,7 @@ export function buildHeliosLoop() {
       checkpoint: null, // { id, label, color }
       gantry: meta.gantry || null, // { type: 'start' | 'arc' | 'surge' | 'danger' | 'checkpoint' | 'branch', label, color }
       sprites: [],
+      pickups: [], // floating collectible ARC energy cells
       isLight,
       isStartFinish: false,
       color: {
@@ -305,6 +308,34 @@ export function buildHeliosLoop() {
     }
   }
 
+  // Sprinkle collectible energy cells & lane barriers along HELIOS LOOP
+  for (let i = 16; i < segments.length - 10; i++) {
+    const seg = segments[i];
+    if (seg.route && !seg.route.isBranch && i % 6 === 0) {
+      const mid = (seg.route.xMin + seg.route.xMax) * 0.5;
+      seg.pickups.push({
+        offset: mid,
+        collected: false,
+        color: seg.route.color,
+        value: 9,
+      });
+    } else if (seg.route && seg.route.isBranch && i % 7 === 0) {
+      seg.pickups.push({ offset: -0.56, collected: false, color: PALETTE.amber, value: 10 });
+      seg.pickups.push({ offset: 0.56, collected: false, color: PALETTE.cyan, value: 8 });
+    } else if (!seg.route && i % 26 === 10 && i > 64) {
+      const lanes = [-0.62, 0, 0.62];
+      const chosen = lanes[Math.floor((i / 26) % lanes.length)];
+      seg.sprites.push({
+        type: 'barrier_block',
+        offset: chosen,
+        width: 320,
+        height: 190,
+        hazard: true,
+        halfHit: 0.16,
+      });
+    }
+  }
+
   const totalLength = segments.length * segLen;
   const minimapPoints = buildMinimapPoints(segments);
 
@@ -318,7 +349,7 @@ export function buildHeliosLoop() {
   };
 }
 
-function buildMinimapPoints(segments) {
+export function buildMinimapPoints(segments) {
   const pts = [];
   let x = 0;
   let y = 0;

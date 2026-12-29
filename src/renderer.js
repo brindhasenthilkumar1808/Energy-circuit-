@@ -95,6 +95,7 @@ export class RaceRenderer {
       const looped = segIdx < baseSegment.index;
       const camZ = state.position - (looped ? track.totalLength : 0);
 
+      const segRoadW = roadWidth * (seg.widthScale || 1.0);
       projectPoint(
         seg.p1,
         state.playerX * roadWidth - x,
@@ -103,7 +104,7 @@ export class RaceRenderer {
         cameraDepth,
         width,
         height,
-        roadWidth
+        segRoadW
       );
       projectPoint(
         seg.p2,
@@ -113,7 +114,7 @@ export class RaceRenderer {
         cameraDepth,
         width,
         height,
-        roadWidth
+        segRoadW
       );
 
       x += dx;
@@ -156,6 +157,50 @@ export class RaceRenderer {
         const spriteX = seg.p1.screen.x + scale * sp.offset * roadWidth * width * 0.5;
         const spriteY = seg.p1.screen.y;
         this.drawTrackSprite(ctx, sp, spriteX, spriteY, scale, seg.clip, state.time, seg.fog);
+      }
+
+      // Collectible Floating Energy Cells
+      if (seg.pickups && seg.pickups.length > 0) {
+        for (const pk of seg.pickups) {
+          if (pk.collected) continue;
+          const px = seg.p1.screen.x + scale * pk.offset * roadWidth * width * 0.5;
+          const py = seg.p1.screen.y;
+          const r = Math.max(3, 62 * scale * width * 0.5);
+          if (py < seg.clip && r >= 3 && r < 90) {
+            const bob = Math.sin(state.time * 6 + seg.index * 0.4) * (r * 0.25);
+            ctx.save();
+            ctx.globalAlpha = Math.max(0.25, Math.min(1, seg.fog * 1.2));
+            // Hover glow shadow on deck
+            ctx.fillStyle = pk.color;
+            ctx.globalAlpha *= 0.35;
+            ctx.beginPath();
+            ctx.ellipse(px, py - r * 0.1, r * 0.85, r * 0.28, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // Floating diamond ARC cell
+            ctx.globalAlpha = 0.95;
+            ctx.translate(px, py - r * 1.35 + bob);
+            ctx.shadowColor = pk.color;
+            ctx.shadowBlur = 14;
+            ctx.fillStyle = pk.color;
+            ctx.beginPath();
+            ctx.moveTo(0, -r);
+            ctx.lineTo(r * 0.72, 0);
+            ctx.lineTo(0, r);
+            ctx.lineTo(-r * 0.72, 0);
+            ctx.closePath();
+            ctx.fill();
+            // Hot white core
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.moveTo(0, -r * 0.48);
+            ctx.lineTo(r * 0.34, 0);
+            ctx.lineTo(0, r * 0.48);
+            ctx.lineTo(-r * 0.34, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.restore();
+          }
+        }
       }
 
       const segRivals = rivalsBySeg.get(seg.index);
@@ -425,11 +470,13 @@ export class RaceRenderer {
       ctx.restore();
     }
 
-    // 5-Lane Crisp Neon Dividers (4 inner dashed lines)
+    // Variable Lane Count Neon Dividers (3, 4, or 5 lanes!)
     if (!seg.route || !seg.route.isBranch) {
+      const lanes = seg.laneCount || GAME_CONFIG.lanes;
       const lw1 = Math.max(1.2, w1 * 0.013);
       const lw2 = Math.max(1.2, w2 * 0.013);
-      for (const laneNorm of [-0.6, -0.2, 0.2, 0.6]) {
+      for (let l = 1; l < lanes; l++) {
+        const laneNorm = -1 + (2 * l) / lanes;
         const lx1 = x1 + w1 * laneNorm;
         const lx2 = x2 + w2 * laneNorm;
         drawQuad(ctx, lx1 - lw1, y1, lx1 + lw1, y1, lx2 + lw2, y2, lx2 - lw2, y2, seg.color.lane);
@@ -635,7 +682,22 @@ export class RaceRenderer {
     ctx.save();
     ctx.globalAlpha = Math.max(0.2, Math.min(1, fog * 1.15));
 
-    if (sp.type === 'plasma_post' || sp.type === 'median_pylon') {
+    if (sp.type === 'barrier_block') {
+      // Armored lane blocker obstacle with glowing crimson hazard chevrons
+      ctx.fillStyle = '#18131d';
+      ctx.fillRect(x - w * 0.5, drawTop, w, actualH);
+      ctx.strokeStyle = PALETTE.crimson;
+      ctx.lineWidth = Math.max(1.5, w * 0.04);
+      ctx.strokeRect(x - w * 0.48, drawTop + 2, w * 0.96, actualH - 4);
+      ctx.fillStyle = PALETTE.crimson;
+      const stripeCount = 3;
+      const sw = w / (stripeCount * 2);
+      for (let s = 0; s < stripeCount; s++) {
+        ctx.fillRect(x - w * 0.42 + s * sw * 2, drawTop + actualH * 0.28, sw, actualH * 0.42);
+      }
+      ctx.fillStyle = '#ffd6de';
+      ctx.fillRect(x - w * 0.45, drawTop, w * 0.9, Math.max(2, h * 0.14));
+    } else if (sp.type === 'plasma_post' || sp.type === 'median_pylon') {
       const flicker = 0.72 + 0.28 * Math.sin(time * 28 + x * 0.1);
       ctx.fillStyle = '#1b222e';
       ctx.fillRect(x - w * 0.38, drawTop, w * 0.76, actualH);
