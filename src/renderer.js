@@ -669,6 +669,25 @@ export class RaceRenderer {
       }
     }
 
+    // Phase 14: Overheating Molten Road Surface Hazard Zones
+    if (seg.overheat) {
+      const oh = seg.overheat;
+      const hx1a = x1 + w1 * oh.xMin;
+      const hx1b = x1 + w1 * oh.xMax;
+      const hx2a = x2 + w2 * oh.xMin;
+      const hx2b = x2 + w2 * oh.xMax;
+      const shimmer = 0.52 + 0.32 * Math.sin(time * 18 + seg.index * 0.7);
+      ctx.save();
+      ctx.globalAlpha = shimmer;
+      drawQuad(ctx, hx1a, y1, hx1b, y1, hx2b, y2, hx2a, y2, '#ff4d1a');
+      // White-hot slag fissures pulsing across molten deck
+      if (seg.index % 3 === 0) {
+        ctx.globalAlpha = shimmer * 0.85;
+        drawQuad(ctx, hx1a, y1, hx1b, y1, hx2b, y2, hx2a, y2, '#ffd052');
+      }
+      ctx.restore();
+    }
+
     // Phase 10: Collapsing Road Deck Panels (solid -> fracture warning -> open chasm gap!)
     if (seg.collapsing) {
       const c = seg.collapsing;

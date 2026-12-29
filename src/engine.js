@@ -698,6 +698,23 @@ export class RaceEngine {
       }
     }
 
+    // Phase 14: Overheating Molten Road Surface Penalty (steer to cooled lanes!)
+    if (
+      playerSeg.overheat &&
+      this.playerX >= playerSeg.overheat.xMin &&
+      this.playerX <= playerSeg.overheat.xMax
+    ) {
+      this.hull = Math.max(12, this.hull - 11.5 * dt);
+      this.speed = Math.max(1800, this.speed - 2800 * dt);
+      this.shake = Math.max(this.shake, 0.16);
+      if (Math.random() < 0.45) {
+        this.spawnBurst(viewportW * 0.5 + (Math.random() - 0.5) * 90, viewportH * 0.87, '#ff5a1f', 1, 150);
+      }
+      if (!this.callout || this.callout.timer < 0.15) {
+        this.triggerCallout('OVERHEAT · STEER CLEAR', 'crimson', 0.45);
+      }
+    }
+
     // Collapsing Road Deck Section Check (safe outer lanes stay solid!)
     if (
       playerSeg.collapsing &&

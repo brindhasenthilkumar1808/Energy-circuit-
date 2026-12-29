@@ -1124,6 +1124,182 @@ export function buildVoltageOverview() {
   };
 }
 
+// Phase 14: Level Four — Reactor Run
+// Multi-section reactor highway featuring overheating molten road surfaces,
+// coordinated shifting barriers, collapsing reactor grates, and scarce energy supplies.
+export function buildReactorRun() {
+  const segLen = GAME_CONFIG.segmentLength;
+  const segments = [];
+
+  function lastY() {
+    return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+  }
+
+  function addSegment(curve, y, widthScale, laneCount, section, cue = null) {
+    const n = segments.length;
+    const isLight = Math.floor(n / GAME_CONFIG.rumbleLength) % 2 === 0;
+    segments.push({
+      index: n,
+      p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
+      p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
+      curve,
+      widthScale,
+      laneCount,
+      section,
+      trainingCue: cue,
+      route: null,
+      overheat: null, // { xMin, xMax } molten road surface penalty zone
+      collapsing: null,
+      splitWarning: false,
+      boostPad: null,
+      boostPad2: null,
+      checkpoint: null,
+      gantry: null,
+      sprites: [],
+      pickups: [],
+      isLight,
+      isStartFinish: false,
+      color: {
+        road: isLight ? '#211c24' : '#18141c', // darker volcanic reactor composite
+        rumble: isLight ? '#ff9d3b' : '#3a221c',
+        lane: isLight ? 'rgba(255, 194, 120, 0.36)' : 'rgba(255, 92, 48, 0.1)',
+        ground: isLight ? '#140c10' : '#0d070a',
+      },
+      clip: 0,
+      fog: 1,
+    });
+  }
+
+  function addRoad(enter, hold, leave, curve, yDelta, widthScale, laneCount, section, cue = null) {
+    const startY = lastY();
+    const endY = startY + yDelta * segLen;
+    const total = enter + hold + leave;
+    for (let n = 0; n < total; n++) {
+      let c = curve;
+      if (n < enter) c = easeIn(0, curve, n / Math.max(1, enter));
+      else if (n >= enter + hold) c = easeInOut(curve, 0, (n - enter - hold) / Math.max(1, leave));
+      addSegment(c, easeInOut(startY, endY, n / total), widthScale, laneCount, section, n === 2 ? cue : null);
+    }
+  }
+
+  // SECTION 1: Core Intake (scarce launch cells, fast entry)
+  addRoad(0, 56, 0, 0, 0, 1.04, 5, 'CORE INTAKE', 'LEVEL 04 · REACTOR RUN');
+  segments[2].gantry = { type: 'start', label: 'REACTOR RUN', color: PALETTE.crimson };
+  for (let i = 0; i < 4; i++) segments[i].isStartFinish = true;
+  // Scarce cells — conserve every EU!
+  for (const idx of [24, 42]) {
+    segments[idx].pickups.push({ offset: 0, collected: false, color: PALETTE.amber, value: 12 });
+  }
+
+  // SECTION 2: Thermal Trench (molten overheating road surfaces on alternating sides!)
+  const t1Start = segments.length;
+  addRoad(12, 74, 12, 1.5, 10, 1.04, 5, 'THERMAL TRENCH', 'AVOID MOLTEN DECK ZONES!');
+  segments[t1Start + 4].gantry = { type: 'danger', label: 'CAUTION · OVERHEAT DECK', color: PALETTE.crimson };
+  for (let i = t1Start + 8; i < t1Start + 44; i++) {
+    segments[i].overheat = { xMin: -0.96, xMax: 0.14 }; // stay RIGHT to stay cool!
+  }
+  for (let i = t1Start + 48; i < t1Start + 86; i++) {
+    segments[i].overheat = { xMin: -0.14, xMax: 0.96 }; // switch LEFT to stay cool!
+  }
+  // High-value Super Cell tucked right beside the molten edge!
+  segments[t1Start + 26].pickups.push({ offset: 0.36, collected: false, color: '#ffe066', value: 16, super: true });
+  segments[t1Start + 66].pickups.push({ offset: -0.36, collected: false, color: '#ffe066', value: 16, super: true });
+  const cp1Idx = segments.length - 2;
+  segments[cp1Idx].checkpoint = { id: 1, label: 'COOLING GATE 01', color: PALETTE.cyan };
+  segments[cp1Idx].gantry = { type: 'checkpoint', label: 'COOLING GATE 01', color: PALETTE.cyan };
+
+  // SECTION 3: Cooling Split (branching fork: hot Amber Super Deck vs cooled Cyan Bypass!)
+  const bStart = segments.length;
+  addRoad(12, 66, 12, -1.8, -14, 1.06, 5, 'COOLING SPLIT', 'AMBER: HOT  |  CYAN: COOL');
+  const bEnd = segments.length;
+  for (let i = Math.max(0, bStart - 12); i < bStart; i++) segments[i].splitWarning = true;
+  segments[bStart + 4].gantry = { type: 'branch', label: '◀ SUPER HOT  |  COOL LANE ▶', color: PALETTE.amber };
+  for (let i = bStart + 10; i < bEnd - 6; i++) {
+    const local = i - (bStart + 10);
+    segments[i].route = ENERGY_ROUTE_TYPES.DUAL_BRANCH;
+    if (local > 2 && local < bEnd - bStart - 19 && local % 5 === 0) {
+      segments[i].sprites.push({ type: 'median_pylon', offset: 0, width: 140, height: 390, hazard: true, halfHit: 0.13 });
+    }
+    // Scarce risky super cells on hot left side
+    if (local % 18 === 6) {
+      segments[i].pickups.push({ offset: -0.56, collected: false, color: '#ffe066', value: 16, super: true });
+    }
+    if (i >= bEnd - 11 && i <= bEnd - 7) {
+      segments[i].boostPad = { xMin: -0.78, xMax: -0.34, color: PALETTE.amber };
+      segments[i].boostPad2 = { xMin: 0.34, xMax: 0.78, color: PALETTE.cyan };
+    }
+  }
+
+  // SECTION 4: Piston Gauntlet (rapid shifting barriers + collapsing reactor grate!)
+  const pStart = segments.length;
+  addRoad(10, 80, 10, 0.9, 18, 1.02, 5, 'PISTON GAUNTLET', 'SHIFTING BARRIERS AHEAD');
+  const pEnd = segments.length;
+  segments[pStart + 18].sprites.push({
+    type: 'moving_barrier', baseOffset: 0, offset: 0, amp: 0.62, speed: 2.35, phase: 0,
+    width: 330, height: 220, hazard: true, dynamic: true, halfHit: 0.17,
+  });
+  segments[pStart + 42].sprites.push({
+    type: 'moving_barrier', baseOffset: 0, offset: 0, amp: 0.62, speed: 2.6, phase: 1.9,
+    width: 330, height: 220, hazard: true, dynamic: true, halfHit: 0.17,
+  });
+  for (let ci = pStart + 56; ci < pStart + 70; ci++) {
+    segments[ci].collapsing = { active: true, xMin: -0.36, xMax: 0.36, cycleSpeed: 1.6, phase: 0.5, collapsed: false };
+  }
+  segments[pStart + 76].sprites.push({
+    type: 'rotating_hazard', offset: 0, baseOffset: 0, angle: 0, spinSpeed: 2.9,
+    width: 560, height: 440, hazard: true, dynamic: true, halfHit: 0.24,
+  });
+  const cp2Idx = pEnd - 2;
+  segments[cp2Idx].checkpoint = { id: 2, label: 'REACTOR CORE EXIT', color: PALETTE.amber };
+  segments[cp2Idx].gantry = { type: 'checkpoint', label: 'REACTOR CORE EXIT', color: PALETTE.amber };
+
+  // SECTION 5: Meltdown Sprint (scarce energy + molten center strip -> Finish!)
+  const mStart = segments.length;
+  addRoad(12, 62, 12, -1.2, -14, 1.04, 5, 'MELTDOWN SPRINT', 'SKIRT HEAT · BURST FINISH!');
+  for (let i = mStart + 10; i < mStart + 58; i++) {
+    segments[i].overheat = { xMin: -0.3, xMax: 0.3 };
+  }
+  segments[mStart + 28].pickups.push({ offset: -0.6, collected: false, color: PALETTE.cyan, value: 12 });
+  segments[mStart + 42].pickups.push({ offset: 0.6, collected: false, color: PALETTE.cyan, value: 12 });
+  const remainingY = -lastY() / segLen;
+  addRoad(10, 46, 10, 0.35, remainingY, 1.04, 5, 'CORE INTAKE', null);
+
+  // Heavy industrial reactor scenery
+  for (let i = 10; i < segments.length - 6; i++) {
+    const seg = segments[i];
+    if (i % 44 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: i % 88 === 0 ? PALETTE.crimson : PALETTE.amber };
+    }
+    if (i % 10 === 0) {
+      seg.sprites.push({ type: 'side_tower', offset: -1.44, width: 220, height: 880, hazard: false });
+      seg.sprites.push({ type: 'side_tower', offset: 1.44, width: 220, height: 880, hazard: false });
+    }
+    if (i % 16 === 4) {
+      const t = i % 32 === 4 ? 'cooling_tower' : 'reactor_silo';
+      seg.sprites.push({
+        type: t, offset: -2.3, width: t === 'cooling_tower' ? 960 : 560,
+        height: t === 'cooling_tower' ? 1740 : 1320, hazard: false,
+      });
+      seg.sprites.push({
+        type: t, offset: 2.3, width: t === 'cooling_tower' ? 960 : 560,
+        height: t === 'cooling_tower' ? 1740 : 1320, hazard: false,
+      });
+    }
+  }
+
+  return {
+    name: 'LEVEL 04 · REACTOR RUN',
+    segments,
+    segmentLength: segLen,
+    totalLength: segments.length * segLen,
+    minimapPoints: buildMinimapPoints(segments),
+    checkpoints: [
+      { id: 1, index: cp1Idx, label: 'COOLING GATE 01', color: PALETTE.cyan, frac: cp1Idx / segments.length },
+      { id: 2, index: cp2Idx, label: 'REACTOR CORE EXIT', color: PALETTE.amber, frac: cp2Idx / segments.length },
+    ],
+  };
+}
+
 export function buildMinimapPoints(segments) {
   const pts = [];
   let x = 0;
