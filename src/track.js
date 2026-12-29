@@ -660,6 +660,248 @@ export function buildTrainingCircuit() {
   };
 }
 
+// Phase 12: Level Two — Split Stream Highway
+// Features: 3 dual-deck branching routes with simultaneous energy targets,
+// crossing traffic drones, moving barriers, narrow plasma chute collection,
+// static obstacle avoidance, and payoff acceleration surge pads.
+export function buildSplitStreamHighway() {
+  const segLen = GAME_CONFIG.segmentLength;
+  const segments = [];
+
+  function lastY() {
+    return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+  }
+
+  function addSegment(curve, y, widthScale, laneCount, section, cue = null) {
+    const n = segments.length;
+    const isLight = Math.floor(n / GAME_CONFIG.rumbleLength) % 2 === 0;
+    segments.push({
+      index: n,
+      p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
+      p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
+      curve,
+      widthScale,
+      laneCount,
+      section,
+      trainingCue: cue,
+      route: null,
+      splitWarning: false,
+      boostPad: null,
+      boostPad2: null,
+      checkpoint: null,
+      gantry: null,
+      sprites: [],
+      pickups: [],
+      isLight,
+      isStartFinish: false,
+      color: {
+        road: isLight ? PALETTE.roadLight : PALETTE.roadDark,
+        rumble: isLight ? PALETTE.rumbleLight : PALETTE.rumbleDark,
+        lane: isLight ? PALETTE.laneLight : PALETTE.laneDark,
+        ground: isLight ? PALETTE.groundLight : PALETTE.groundDark,
+      },
+      clip: 0,
+      fog: 1,
+    });
+  }
+
+  function addRoad(enter, hold, leave, curve, yDelta, widthScale, laneCount, section, cue = null) {
+    const startY = lastY();
+    const endY = startY + yDelta * segLen;
+    const total = enter + hold + leave;
+    for (let n = 0; n < total; n++) {
+      let c = curve;
+      if (n < enter) c = easeIn(0, curve, n / Math.max(1, enter));
+      else if (n >= enter + hold) c = easeInOut(curve, 0, (n - enter - hold) / Math.max(1, leave));
+      addSegment(c, easeInOut(startY, endY, n / total), widthScale, laneCount, section, n === 2 ? cue : null);
+    }
+  }
+
+  function addDualSplit(startIdx, endIdx, label) {
+    for (let i = Math.max(0, startIdx - 12); i < startIdx; i++) {
+      segments[i].splitWarning = true;
+    }
+    if (startIdx >= 2) {
+      segments[startIdx - 2].gantry = {
+        type: 'branch',
+        label: `◀ ${label} ▶`,
+        color: PALETTE.amber,
+      };
+    }
+    for (let i = startIdx; i < endIdx && i < segments.length; i++) {
+      const seg = segments[i];
+      const local = i - startIdx;
+      seg.route = ENERGY_ROUTE_TYPES.DUAL_BRANCH;
+      if (local > 2 && local < endIdx - startIdx - 3 && local % 5 === 0) {
+        seg.sprites.push({
+          type: 'median_pylon',
+          offset: 0,
+          width: 140,
+          height: 390,
+          hazard: true,
+          halfHit: 0.13,
+        });
+      }
+      // Simultaneous energy targets on BOTH branches!
+      if (local % 9 === 4) {
+        seg.pickups.push({ offset: -0.56, collected: false, color: '#ffe066', value: 16, super: true });
+        seg.pickups.push({ offset: 0.56, collected: false, color: PALETTE.cyan, value: 10, super: false });
+      }
+      // Payoff surge pads at exit of both decks
+      if (i >= endIdx - 5 && i <= endIdx - 1) {
+        seg.boostPad = { xMin: -0.78, xMax: -0.34, color: PALETTE.amber };
+        seg.boostPad2 = { xMin: 0.34, xMax: 0.78, color: PALETTE.cyan };
+      }
+    }
+  }
+
+  // 1. Opening 5-Lane Neon Straight with crossing traffic preview
+  addRoad(0, 60, 0, 0, 0, 1.04, 5, 'SPLIT STREAM START', 'LEVEL 02 · SPLIT STREAM');
+  segments[2].gantry = { type: 'start', label: 'SPLIT STREAM HIGHWAY', color: PALETTE.amber };
+  for (let i = 0; i < 4; i++) segments[i].isStartFinish = true;
+  for (let i = 22; i < 26; i++) {
+    segments[i].boostPad = { xMin: -0.24, xMax: 0.24, color: PALETTE.cyan };
+  }
+
+  // 2. Branching Split 01 (Dual Simultaneous Targets!)
+  const b1Start = segments.length;
+  addRoad(12, 64, 12, 0.8, 12, 1.06, 5, 'STREAM FORK 01', 'CHOOSE A BRANCH!');
+  addDualSplit(b1Start + 10, segments.length - 6, 'SUPER AMBER  |  EXPRESS CYAN');
+
+  // 3. Moving Traffic + Static Obstacle Connector
+  const m1Start = segments.length;
+  addRoad(10, 56, 10, -1.6, -8, 1.02, 5, 'TRAFFIC CORRIDOR', 'WATCH CROSSING TRAFFIC');
+  if (segments[m1Start + 20]) {
+    segments[m1Start + 20].sprites.push({
+      type: 'crossing_drone',
+      baseOffset: -0.9,
+      offset: -0.9,
+      dir: 1,
+      speed: 0.9,
+      width: 280,
+      height: 165,
+      hazard: true,
+      dynamic: true,
+      halfHit: 0.15,
+    });
+  }
+  if (segments[m1Start + 38]) {
+    segments[m1Start + 38].sprites.push({
+      type: 'barrier_block',
+      offset: 0.45,
+      width: 320,
+      height: 190,
+      hazard: true,
+      halfHit: 0.16,
+    });
+  }
+  if (segments[m1Start + 54]) {
+    segments[m1Start + 54].sprites.push({
+      type: 'moving_barrier',
+      baseOffset: 0,
+      offset: 0,
+      amp: 0.56,
+      speed: 2.0,
+      phase: 0.6,
+      width: 330,
+      height: 220,
+      hazard: true,
+      dynamic: true,
+      halfHit: 0.17,
+    });
+  }
+  const cp1Idx = segments.length - 2;
+  segments[cp1Idx].checkpoint = { id: 1, label: 'CHECKPOINT 01', color: PALETTE.cyan };
+  segments[cp1Idx].gantry = { type: 'checkpoint', label: 'CHECKPOINT 01', color: PALETTE.cyan };
+
+  // 4. Narrow Collection Corridor (Plasma Chute!)
+  const chStart = segments.length;
+  addRoad(10, 58, 10, 0.25, -10, 0.84, 3, 'NARROW CHUTE', 'THREAD THE PLASMA CHUTE');
+  const chEnd = segments.length;
+  segments[chStart + 6].gantry = { type: 'surge', label: 'NARROW COLLECTION', color: PALETTE.cyan };
+  for (let i = chStart + 6; i < chEnd - 6; i++) {
+    segments[i].route = ENERGY_ROUTE_TYPES.CENTER_CHUTE;
+    const local = i - (chStart + 6);
+    if (local % 10 === 4) {
+      segments[i].sprites.push({ type: 'arc_pylon', offset: -0.34, width: 105, height: 360, hazard: true });
+      segments[i].sprites.push({ type: 'arc_pylon', offset: 0.34, width: 105, height: 360, hazard: true });
+    }
+    if (local % 7 === 2) {
+      segments[i].pickups.push({ offset: 0, collected: false, color: PALETTE.cyan, value: 11 });
+    }
+    if (i >= chEnd - 10 && i <= chEnd - 7) {
+      segments[i].boostPad = { xMin: -0.22, xMax: 0.22, color: PALETTE.cyan };
+    }
+  }
+
+  // 5. Branching Split 02 (Curved Dual Split!)
+  const b2Start = segments.length;
+  addRoad(14, 66, 14, -2.2, 16, 1.06, 5, 'STREAM FORK 02', 'LEFT: SUPER · RIGHT: EXPRESS');
+  addDualSplit(b2Start + 10, segments.length - 6, 'OVERCHARGE  |  SLIPSTREAM');
+  const cp2Idx = segments.length - 2;
+  segments[cp2Idx].checkpoint = { id: 2, label: 'CHECKPOINT 02', color: PALETTE.amber };
+  segments[cp2Idx].gantry = { type: 'checkpoint', label: 'CHECKPOINT 02', color: PALETTE.amber };
+
+  // 6. Static Obstacle + Crossing Drone Approach
+  const s2Start = segments.length;
+  addRoad(10, 54, 10, 1.4, -6, 1.02, 5, 'INTERCHANGE', null);
+  if (segments[s2Start + 18]) {
+    segments[s2Start + 18].sprites.push({ type: 'barrier_block', offset: -0.46, width: 320, height: 190, hazard: true, halfHit: 0.16 });
+  }
+  if (segments[s2Start + 36]) {
+    segments[s2Start + 36].sprites.push({
+      type: 'crossing_drone',
+      baseOffset: 0.9,
+      offset: 0.9,
+      dir: -1,
+      speed: 0.95,
+      width: 280,
+      height: 165,
+      hazard: true,
+      dynamic: true,
+      halfHit: 0.15,
+    });
+  }
+
+  // 7. Branching Split 03 (Final Twin Sprint!)
+  const b3Start = segments.length;
+  addRoad(12, 62, 12, 1.1, 10, 1.06, 5, 'FINAL SPLIT', 'FINAL FORK · BURST EXIT!');
+  addDualSplit(b3Start + 10, segments.length - 6, 'FINAL AMBER  |  FINAL CYAN');
+
+  // 8. Finish Sprint (exact loop elevation closure)
+  const remainingY = -lastY() / segLen;
+  addRoad(10, 48, 10, -0.5, remainingY, 1.04, 5, 'FINISH STRAIGHT', null);
+
+  // Industrial scenery lining the highway
+  for (let i = 10; i < segments.length - 6; i++) {
+    const seg = segments[i];
+    if (i % 46 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: i % 92 === 0 ? PALETTE.cyan : PALETTE.amber };
+    }
+    if (i % 10 === 0) {
+      seg.sprites.push({ type: 'side_tower', offset: -1.44, width: 220, height: 860, hazard: false });
+      seg.sprites.push({ type: 'side_tower', offset: 1.44, width: 220, height: 860, hazard: false });
+    }
+    if (i % 18 === 6) {
+      const t = i % 36 === 6 ? 'cooling_tower' : 'gantry_crane';
+      seg.sprites.push({ type: t, offset: -2.35, width: t === 'cooling_tower' ? 900 : 680, height: t === 'cooling_tower' ? 1660 : 1920, hazard: false });
+      seg.sprites.push({ type: t, offset: 2.35, width: t === 'cooling_tower' ? 900 : 680, height: t === 'cooling_tower' ? 1660 : 1920, hazard: false });
+    }
+  }
+
+  return {
+    name: 'LEVEL 02 · SPLIT STREAM HIGHWAY',
+    segments,
+    segmentLength: segLen,
+    totalLength: segments.length * segLen,
+    minimapPoints: buildMinimapPoints(segments),
+    checkpoints: [
+      { id: 1, index: cp1Idx, label: 'CHECKPOINT 01', color: PALETTE.cyan, frac: cp1Idx / segments.length },
+      { id: 2, index: cp2Idx, label: 'CHECKPOINT 02', color: PALETTE.amber, frac: cp2Idx / segments.length },
+    ],
+  };
+}
+
 export function buildMinimapPoints(segments) {
   const pts = [];
   let x = 0;

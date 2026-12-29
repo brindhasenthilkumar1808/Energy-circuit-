@@ -344,6 +344,10 @@ export class RaceEngine {
     this.raceTime += dt;
     const playerSeg = findSegment(this.track, this.position + this.playerZ);
     this.lastSection = playerSeg.section;
+    if (playerSeg.trainingCue && playerSeg.trainingCue !== this.lastTrainingCue && this.lap === 1) {
+      this.lastTrainingCue = playerSeg.trainingCue;
+      this.triggerCallout(playerSeg.trainingCue, 'cyan', 2.0);
+    }
     const craft = this.craft;
 
     // 1. Speed-Sensitive Steering, Tire Lateral Friction & Cornering Momentum
