@@ -1,6 +1,6 @@
 // ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
 
-import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
+import { CRAFT_PRESETS, GAME_CONFIG, COSMETIC_LIVERIES, COSMETIC_CHAMBERS, COSMETIC_TRAILS } from './constants.js';
 import { buildHeliosLoop, buildTrainingCircuit, buildSplitStreamHighway, buildVoltageOverview, buildReactorRun, buildBreakerFinale } from './track.js';
 import { generateTrack, GENERATOR_PRESETS } from './generator.js';
 import { ProgressStore, CRAFT_UNLOCK_REQUIREMENTS, ACHIEVEMENT_DEFS } from './progress.js';
@@ -20,6 +20,7 @@ const els = {
   countdownOverlay: $('countdown-overlay'),
   countdownText: $('countdown-text'),
   craftCards: $('craft-cards'),
+  cosmeticsBar: $('cosmetics-bar'),
   trackPills: $('track-pills'),
   // Vignettes
   vigBoost: $('vignette-boost'),
@@ -252,6 +253,7 @@ function showFinishScreen() {
   });
   buildTrackSelector();
   buildCraftSelector();
+  buildCosmeticsBar();
   els.finishScreen.classList.remove('hidden');
 
   const isVictory = engine.rank <= 3;
@@ -676,6 +678,39 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+function buildCosmeticsBar() {
+  if (!els.cosmeticsBar) return;
+  const eq = progress.data.equipped || { livery: 'stock', chamber: 'dual_tube', trail: 'cyan_arc' };
+  engine.setCosmetics(eq);
+  els.cosmeticsBar.innerHTML = '';
+
+  const groups = [
+    { slot: 'livery', prefix: 'LIVERY', items: COSMETIC_LIVERIES },
+    { slot: 'chamber', prefix: 'CORE', items: COSMETIC_CHAMBERS },
+    { slot: 'trail', prefix: 'TRAIL', items: COSMETIC_TRAILS },
+  ];
+
+  for (const g of groups) {
+    for (const item of g.items) {
+      const unlocked = progress.isCosmeticUnlocked(item.reqAch);
+      const selected = eq[g.slot] === item.id;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cosmetic-pill${selected ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
+      btn.textContent = unlocked ? `${g.prefix}: ${item.label}` : `🔒 ${item.label}`;
+      btn.title = unlocked ? `Equip ${item.label}` : `Unlock via achievement: ${item.reqAch}`;
+      btn.addEventListener('click', () => {
+        if (!unlocked) return;
+        progress.equipCosmetic(g.slot, item.id);
+        engine.setCosmetics(progress.data.equipped);
+        buildCosmeticsBar();
+      });
+      els.cosmeticsBar.appendChild(btn);
+    }
+  }
+}
+
 buildTrackSelector();
 buildCraftSelector();
+buildCosmeticsBar();
 requestAnimationFrame(frame);

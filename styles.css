@@ -844,6 +844,45 @@ body {
   color: var(--amber);
 }
 
+.cosmetics-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.cosmetic-pill {
+  padding: 5px 12px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text-dim);
+  background: rgba(12, 18, 28, 0.78);
+  border: 1px solid rgba(148, 179, 214, 0.25);
+  cursor: pointer;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  transition: border-color 0.14s, color 0.14s, background 0.14s;
+}
+
+.cosmetic-pill:hover {
+  border-color: var(--cyan);
+  color: var(--text-main);
+}
+
+.cosmetic-pill.selected {
+  border-color: #ffe066;
+  color: #091018;
+  background: linear-gradient(90deg, #ffe066, var(--cyan));
+}
+
+.cosmetic-pill.locked {
+  opacity: 0.42;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
 .track-pill.cleared {
   border-color: rgba(42, 232, 255, 0.55);
   color: #e4fbff;
