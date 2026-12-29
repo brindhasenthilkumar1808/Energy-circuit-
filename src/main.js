@@ -34,6 +34,8 @@ const els = {
   hullFill: $('hud-hull-fill'),
   chainBadge: $('chain-badge'),
   chain: $('hud-chain'),
+  arcCore: $('arc-core'),
+  arcPop: $('hud-arc-pop'),
   arcStatus: $('hud-arc-status'),
   arcPct: $('hud-arc-pct'),
   arcFill: $('hud-arc-fill'),
@@ -289,15 +291,43 @@ function updateHud() {
     : 'STD';
   els.speedFill.style.width = `${Math.min(100, (kmh / GAME_CONFIG.maxDisplayKmh) * 100)}%`;
 
-  // ARC gauge
-  const arcPct = Math.round(engine.arc);
-  els.arcPct.textContent = `${arcPct}%`;
-  els.arcFill.style.width = `${arcPct}%`;
+  // Strategic ARC Reservoir (100 EU limited capacity)
+  const arcEu = Math.round(engine.arc);
+  const isDepleted = engine.depleteLockTimer > 0;
+  const isLow = arcEu < 25 && !isDepleted;
+  const isCharging = engine.arcCharging || engine.inConduit;
+
+  els.arcPct.textContent = `${arcEu}/100 EU`;
+  els.arcFill.style.width = `${arcEu}%`;
   els.arcFill.classList.toggle('boosting', boostingNow);
-  els.arcStatus.textContent = engine.boosting
-    ? 'OVERDRIVE ACTIVE'
-    : arcPct >= GAME_CONFIG.arcBoostMin
+  els.arcFill.classList.toggle('charging', isCharging && !boostingNow);
+  els.arcFill.classList.toggle('low', isLow || isDepleted);
+
+  if (els.arcCore) {
+    els.arcCore.classList.toggle('charging', isCharging && !boostingNow);
+    els.arcCore.classList.toggle('low-energy', isLow);
+    els.arcCore.classList.toggle('depleted', isDepleted);
+  }
+
+  if (els.arcPop) {
+    if (engine.arcPop) {
+      els.arcPop.textContent = engine.arcPop.text;
+      els.arcPop.className = `arc-pop${engine.arcPop.tone === 'gold' ? ' gold' : engine.arcPop.tone === 'crimson' ? ' crimson' : ''}`;
+    } else {
+      els.arcPop.classList.add('hidden');
+    }
+  }
+
+  els.arcStatus.textContent = isDepleted
+    ? `COOLDOWN ${engine.depleteLockTimer.toFixed(1)}S`
+    : engine.boosting
+    ? 'OVERDRIVE DRAIN'
+    : arcEu >= 99
+    ? 'RESERVOIR FULL'
+    : arcEu >= GAME_CONFIG.arcBoostMin
     ? 'BOOST READY'
+    : isLow
+    ? 'LOW ENERGY'
     : 'CHARGING ARC';
 
   if (engine.inConduit && engine.activeRoute) {

@@ -79,15 +79,17 @@
         </div>
       </div>
 
-      <!-- Bottom Center: ARC Capacitor / Boost Core -->
+      <!-- Bottom Center: ARC Capacitor / Strategic Energy Reservoir -->
       <div class="hud-bottom-center">
-        <div class="arc-core">
+        <div id="hud-arc-pop" class="arc-pop hidden">+9 EU</div>
+        <div id="arc-core" class="arc-core">
           <div class="arc-meta">
-            <span id="hud-arc-status" class="arc-status">ARC CAPACITOR</span>
-            <span id="hud-arc-pct" class="mono-num arc-pct">0%</span>
+            <span id="hud-arc-status" class="arc-status">ARC RESERVOIR</span>
+            <span id="hud-arc-pct" class="mono-num arc-pct">0/100 EU</span>
           </div>
           <div class="arc-bar-track">
             <div id="hud-arc-fill" class="arc-bar-fill"></div>
+            <div class="arc-segments" aria-hidden="true"></div>
             <div class="arc-threshold" style="left: 30%;"></div>
           </div>
           <div class="arc-hint">

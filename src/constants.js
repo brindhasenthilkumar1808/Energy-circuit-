@@ -64,6 +64,16 @@ export const PHYSICS = {
   collisionCooldown: 0.38,
 };
 
+// Phase 7: Strategic Energy Reservoir Specs (100 EU limited capacity)
+export const ENERGY_RESERVOIR = {
+  maxCapacity: 100, // discrete Energy Units (EU)
+  boostMinReserve: 30, // EU needed to ignite Overdrive
+  lowWarningThreshold: 25, // EU threshold for low-energy pulse
+  fullThreshold: 99.5, // EU threshold for PEAK / FULL warning
+  depleteCooldown: 1.6, // lockout seconds if drained all the way to 0 EU!
+  drainPerSec: 36, // EU/sec consumed during active Overdrive boost
+};
+
 GAME_CONFIG.cameraDepth = 1 / Math.tan(((GAME_CONFIG.fieldOfView / 2) * Math.PI) / 180);
 
 // Palette — Industrial Solar-Arc Brutalism (Twilight cobalt-slate + Amber/Cyan conduits + Crimson hazards)

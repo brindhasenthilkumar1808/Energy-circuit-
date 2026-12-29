@@ -1,6 +1,6 @@
 // ENERGY CIRCUIT — Core Simulation Engine, Physics, Risk-Reward Energy Routes & AI
 
-import { GAME_CONFIG, PHYSICS, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
+import { GAME_CONFIG, PHYSICS, ENERGY_RESERVOIR, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
 import { buildHeliosLoop, findSegment } from './track.js';
 
 export class RaceEngine {
@@ -36,8 +36,12 @@ export class RaceEngine {
     this.skyOffset = 0;
     this.cameraPitchOffset = 0;
 
-    // Energy & risk-reward state
+    // Energy & risk-reward state (Phase 7: 100 EU Strategic Reservoir)
     this.arc = 35; // start with a crisp charge ready to taste boost
+    this.arcCharging = false;
+    this.depleteLockTimer = 0;
+    this.overflowWasted = 0;
+    this.arcPop = null; // { text, tone, timer }
     this.hull = 100;
     this.boosting = false;
     this.inConduit = false;
@@ -134,6 +138,10 @@ export class RaceEngine {
     this.speed = 0;
     this.steerAngle = 0;
     this.arc = 35;
+    this.arcCharging = false;
+    this.depleteLockTimer = 0;
+    this.overflowWasted = 0;
+    this.arcPop = null;
     this.hull = 100;
     this.boosting = false;
     this.inConduit = false;
@@ -185,6 +193,31 @@ export class RaceEngine {
     this.callout = { text, tone, timer: duration };
   }
 
+  triggerArcPop(text, tone = 'amber', duration = 0.72) {
+    this.arcPop = { text, tone, timer: duration };
+  }
+
+  addEnergy(amount, sourceLabel = null) {
+    const cap = ENERGY_RESERVOIR.maxCapacity;
+    const before = this.arc;
+    const next = Math.min(cap, this.arc + amount);
+    const gained = next - before;
+    const wasted = Math.max(0, amount - gained);
+    this.arc = next;
+    if (wasted > 0.5) {
+      this.overflowWasted += wasted;
+    }
+    if (gained > 0.2) this.arcCharging = true;
+    if (sourceLabel) {
+      if (wasted > 0.5 && gained < 1) {
+        this.triggerArcPop('RESERVOIR FULL', 'crimson', 0.65);
+      } else {
+        this.triggerArcPop(`+${Math.round(amount)} EU`, sourceLabel === 'super' ? 'gold' : 'cyan', 0.7);
+      }
+    }
+    return { gained, wasted };
+  }
+
   spawnBurst(x, y, color, count = 12, speed = 260) {
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -224,6 +257,14 @@ export class RaceEngine {
       this.callout.timer -= dt;
       if (this.callout.timer <= 0) this.callout = null;
     }
+    if (this.arcPop) {
+      this.arcPop.timer -= dt;
+      if (this.arcPop.timer <= 0) this.arcPop = null;
+    }
+    if (this.depleteLockTimer > 0) {
+      this.depleteLockTimer = Math.max(0, this.depleteLockTimer - dt);
+    }
+    this.arcCharging = false;
 
     // Attract-mode live background flythrough
     if (this.mode === 'attract') {
@@ -345,7 +386,7 @@ export class RaceEngine {
       this.conduitStreakTime += dt;
       this.chain = Math.min(3.0, 1.0 + Math.floor(this.conduitStreakTime / 0.8) * 0.25);
       this.peakChain = Math.max(this.peakChain, this.chain);
-      this.arc = Math.min(100, this.arc + this.activeRoute.chargeRate * craft.chargeMult * dt);
+      this.addEnergy(this.activeRoute.chargeRate * craft.chargeMult * dt);
       if (!wasInConduit) {
         const tone = this.activeRoute.color === '#2ae8ff' ? 'cyan' : 'amber';
         this.triggerCallout(this.activeRoute.label || 'CONDUIT LOCK', tone, 0.95);
@@ -362,7 +403,7 @@ export class RaceEngine {
     } else {
       this.conduitStreakTime = Math.max(0, this.conduitStreakTime - dt * 0.5);
       this.chain = Math.max(1.0, 1.0 + Math.floor(this.conduitStreakTime / 0.8) * 0.25);
-      this.arc = Math.min(100, this.arc + GAME_CONFIG.arcChargePassive * dt);
+      this.addEnergy(GAME_CONFIG.arcChargePassive * dt);
     }
 
     // Illuminated Checkpoint Trigger
@@ -371,10 +412,10 @@ export class RaceEngine {
       this.lastCheckpointId = playerSeg.checkpoint.id;
       this.checkpointFlash = 1.0;
       this.checkpointFlashColor = playerSeg.checkpoint.color;
-      this.arc = Math.min(100, this.arc + GAME_CONFIG.checkpointArcBonus);
+      this.addEnergy(GAME_CONFIG.checkpointArcBonus, 'checkpoint');
       this.sound.playCheckpoint();
       this.triggerCallout(
-        `${playerSeg.checkpoint.label}  +${GAME_CONFIG.checkpointArcBonus}% ARC`,
+        `${playerSeg.checkpoint.label}  +${GAME_CONFIG.checkpointArcBonus} EU`,
         playerSeg.checkpoint.color === '#2ae8ff' ? 'cyan' : 'amber',
         1.15
       );
@@ -387,7 +428,7 @@ export class RaceEngine {
         if (!pk.collected && Math.abs(this.playerX - pk.offset) < (pk.super ? 0.24 : 0.22)) {
           pk.collected = true;
           this.cellsCollected += 1;
-          this.arc = Math.min(100, this.arc + pk.value);
+          this.addEnergy(pk.value, pk.super ? 'super' : 'std');
           if (pk.super) {
             this.superCellsCollected += 1;
             this.conduitStreakTime += 0.8;
@@ -395,7 +436,7 @@ export class RaceEngine {
             this.peakChain = Math.max(this.peakChain, this.chain);
             this.speed += 760;
             this.sound.playSuperCollect();
-            this.triggerCallout(`SUPER CELL  +${pk.value}% ARC`, 'amber', 0.95);
+            this.triggerCallout(`SUPER CELL  +${pk.value} EU`, 'amber', 0.95);
             this.spawnBurst(viewportW * 0.5, viewportH * 0.82, '#ffe066', 18, 360);
           } else {
             this.speed += 340;
@@ -416,13 +457,18 @@ export class RaceEngine {
         this.spawnBurst(viewportW * 0.5, viewportH * 0.88, '#2ae8ff', 14, 340);
       }
       this.padBoostTimer = 1.05;
-      this.arc = Math.min(100, this.arc + 8);
+      this.addEnergy(8);
     }
     if (this.padBoostTimer > 0) this.padBoostTimer -= dt;
 
-    // 4. Player ARC BOOST Ignition
+    // 4. Strategic ARC BOOST Ignition & Depletion Lockout Penalty
     const wantsBoost = this.input.boost;
-    if (wantsBoost && !this.boosting && this.arc >= GAME_CONFIG.arcBoostMin) {
+    if (
+      wantsBoost &&
+      !this.boosting &&
+      this.depleteLockTimer <= 0 &&
+      this.arc >= ENERGY_RESERVOIR.boostMinReserve
+    ) {
       this.boosting = true;
       this.shake = Math.max(this.shake, 0.38);
       this.sound.playBoost();
@@ -430,9 +476,19 @@ export class RaceEngine {
       this.spawnBurst(viewportW * 0.5, viewportH * 0.86, '#2ae8ff', 18, 390);
     }
     if (this.boosting) {
-      this.arc -= GAME_CONFIG.arcDrainPerSec * dt;
-      if (this.arc <= 1 || (!wantsBoost && this.arc < 12)) {
-        this.arc = Math.max(0, this.arc);
+      this.arc -= ENERGY_RESERVOIR.drainPerSec * dt;
+      if (this.arc <= 0) {
+        // Drained completely to 0 EU -> trigger OVERLOAD COOLDOWN lockout!
+        this.arc = 0;
+        this.boosting = false;
+        this.depleteLockTimer = ENERGY_RESERVOIR.depleteCooldown;
+        this.sound.playDeplete();
+        this.triggerCallout('RESERVOIR DEPLETED', 'crimson', 1.15);
+        this.triggerArcPop('COOLDOWN', 'crimson', 1.0);
+      } else if (!wantsBoost && this.arc < 10) {
+        this.boosting = false;
+      } else if (!wantsBoost) {
+        // Releasing Space early preserves reserve strategically!
         this.boosting = false;
       }
     }

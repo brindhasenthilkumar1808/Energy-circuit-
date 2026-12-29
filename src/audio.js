@@ -187,6 +187,22 @@ export class SoundEngine {
     osc.stop(now + (go ? 0.4 : 0.2));
   }
 
+  playDeplete() {
+    if (!this.ready || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(340, now);
+    osc.frequency.exponentialRampToValueAtTime(75, now + 0.34);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+    osc.connect(gain);
+    gain.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.4);
+  }
+
   playSuperCollect() {
     if (!this.ready || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;

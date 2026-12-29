@@ -367,12 +367,100 @@ body {
   width: min(380px, 38vw);
 }
 
+.arc-pop {
+  position: absolute;
+  top: -28px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 12px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #090e16;
+  background: var(--cyan);
+  box-shadow: 0 0 16px rgba(42, 232, 255, 0.7);
+  clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+  animation: calloutPop 0.16s ease-out;
+}
+
+.arc-pop.gold {
+  background: #ffe066;
+  box-shadow: 0 0 18px rgba(255, 224, 102, 0.85);
+}
+
+.arc-pop.crimson {
+  background: var(--crimson);
+  color: #fff;
+  box-shadow: 0 0 18px rgba(255, 56, 85, 0.8);
+}
+
 .arc-core {
   background: rgba(10, 15, 24, 0.78);
   border: 1px solid var(--border-subtle);
   padding: 10px 16px 8px;
   backdrop-filter: blur(8px);
   clip-path: polygon(16px 0, calc(100% - 16px) 0, 100% 100%, 0 100%);
+  transition: border-color 0.16s, box-shadow 0.16s;
+}
+
+.arc-core.charging {
+  border-color: rgba(255, 198, 72, 0.65);
+  box-shadow: 0 0 22px rgba(255, 174, 43, 0.25);
+}
+
+.arc-core.low-energy {
+  border-color: rgba(255, 108, 48, 0.75);
+  animation: lowPulse 0.55s ease-in-out infinite alternate;
+}
+
+.arc-core.depleted {
+  border-color: var(--crimson);
+  box-shadow: 0 0 24px rgba(255, 56, 85, 0.45);
+}
+
+@keyframes lowPulse {
+  from {
+    box-shadow: 0 0 6px rgba(255, 86, 48, 0.2);
+  }
+  to {
+    box-shadow: 0 0 20px rgba(255, 56, 85, 0.48);
+  }
+}
+
+.arc-segments {
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(
+    90deg,
+    transparent,
+    transparent calc(10% - 1.5px),
+    rgba(6, 10, 16, 0.65) calc(10% - 1.5px),
+    rgba(6, 10, 16, 0.65) 10%
+  );
+  pointer-events: none;
+}
+
+.arc-bar-fill.charging::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent);
+  animation: chargeShimmer 0.65s linear infinite;
+}
+
+@keyframes chargeShimmer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+
+.arc-bar-fill.low {
+  background: linear-gradient(90deg, #b3122b, #ff6c2f);
+  box-shadow: 0 0 12px rgba(255, 56, 85, 0.65);
 }
 
 .arc-meta {
