@@ -1,7 +1,7 @@
 // ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
 
 import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
-import { buildHeliosLoop, buildTrainingCircuit, buildSplitStreamHighway } from './track.js';
+import { buildHeliosLoop, buildTrainingCircuit, buildSplitStreamHighway, buildVoltageOverview } from './track.js';
 import { generateTrack, GENERATOR_PRESETS } from './generator.js';
 import { SoundEngine } from './audio.js';
 import { RaceEngine } from './engine.js';
@@ -79,14 +79,16 @@ let lastCountdownShown = '';
 const TRACK_OPTIONS = [
   { id: 'training', label: '01 · TRAINING' },
   { id: 'split_stream', label: '02 · SPLIT STREAM' },
-  { id: 'helios_loop', label: '03 · HELIOS LOOP' },
-  { id: 'volt_canyon', label: '04 · VOLT CANYON' },
-  { id: 'apex_sector', label: '05 · RANDOM GEN' },
+  { id: 'voltage_overview', label: '03 · VOLTAGE OVERVIEW' },
+  { id: 'helios_loop', label: '04 · HELIOS LOOP' },
+  { id: 'volt_canyon', label: '05 · VOLT CANYON' },
+  { id: 'apex_sector', label: '06 · RANDOM GEN' },
 ];
 
 function createSelectedTrack(id) {
   if (id === 'training') return buildTrainingCircuit();
   if (id === 'split_stream') return buildSplitStreamHighway();
+  if (id === 'voltage_overview') return buildVoltageOverview();
   if (id === 'volt_canyon') return generateTrack(GENERATOR_PRESETS.volt_canyon);
   if (id === 'apex_sector') return generateTrack({ ...GENERATOR_PRESETS.apex_sector, seed: undefined });
   return buildHeliosLoop();

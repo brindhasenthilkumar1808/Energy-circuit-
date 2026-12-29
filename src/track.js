@@ -902,6 +902,228 @@ export function buildSplitStreamHighway() {
   };
 }
 
+// Phase 13: Level Three — Voltage Overview
+// High-altitude mastery circuit: branching dual-deck routes with simultaneous targets,
+// coordinated moving traffic & rotating/collapsing hazards, razor-narrow collection
+// corridors, and a steep Reactor Climb rewarding strategically timed burst management.
+export function buildVoltageOverview() {
+  const segLen = GAME_CONFIG.segmentLength;
+  const segments = [];
+
+  function lastY() {
+    return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+  }
+
+  function addSegment(curve, y, widthScale, laneCount, section, cue = null) {
+    const n = segments.length;
+    const isLight = Math.floor(n / GAME_CONFIG.rumbleLength) % 2 === 0;
+    segments.push({
+      index: n,
+      p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
+      p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
+      curve,
+      widthScale,
+      laneCount,
+      section,
+      trainingCue: cue,
+      route: null,
+      splitWarning: false,
+      boostPad: null,
+      boostPad2: null,
+      checkpoint: null,
+      gantry: null,
+      sprites: [],
+      pickups: [],
+      isLight,
+      isStartFinish: false,
+      color: {
+        road: isLight ? PALETTE.roadLight : PALETTE.roadDark,
+        rumble: isLight ? PALETTE.rumbleLight : PALETTE.rumbleDark,
+        lane: isLight ? PALETTE.laneLight : PALETTE.laneDark,
+        ground: isLight ? PALETTE.groundLight : PALETTE.groundDark,
+      },
+      clip: 0,
+      fog: 1,
+    });
+  }
+
+  function addRoad(enter, hold, leave, curve, yDelta, widthScale, laneCount, section, cue = null) {
+    const startY = lastY();
+    const endY = startY + yDelta * segLen;
+    const total = enter + hold + leave;
+    for (let n = 0; n < total; n++) {
+      let c = curve;
+      if (n < enter) c = easeIn(0, curve, n / Math.max(1, enter));
+      else if (n >= enter + hold) c = easeInOut(curve, 0, (n - enter - hold) / Math.max(1, leave));
+      addSegment(c, easeInOut(startY, endY, n / total), widthScale, laneCount, section, n === 2 ? cue : null);
+    }
+  }
+
+  function addDualSplit(startIdx, endIdx, label) {
+    for (let i = Math.max(0, startIdx - 12); i < startIdx; i++) {
+      segments[i].splitWarning = true;
+    }
+    if (startIdx >= 2) {
+      segments[startIdx - 2].gantry = {
+        type: 'branch',
+        label: `◀ ${label} ▶`,
+        color: PALETTE.amber,
+      };
+    }
+    for (let i = startIdx; i < endIdx && i < segments.length; i++) {
+      const seg = segments[i];
+      const local = i - startIdx;
+      seg.route = ENERGY_ROUTE_TYPES.DUAL_BRANCH;
+      if (local > 2 && local < endIdx - startIdx - 3 && local % 5 === 0) {
+        seg.sprites.push({ type: 'median_pylon', offset: 0, width: 140, height: 390, hazard: true, halfHit: 0.13 });
+      }
+      if (local % 8 === 4) {
+        seg.pickups.push({ offset: -0.56, collected: false, color: '#ffe066', value: 16, super: true });
+        seg.pickups.push({ offset: 0.56, collected: false, color: PALETTE.cyan, value: 10, super: false });
+      }
+      if (i >= endIdx - 5 && i <= endIdx - 1) {
+        seg.boostPad = { xMin: -0.78, xMax: -0.34, color: PALETTE.amber };
+        seg.boostPad2 = { xMin: 0.34, xMax: 0.78, color: PALETTE.cyan };
+      }
+    }
+  }
+
+  // 1. High-Altitude Launch Deck
+  addRoad(0, 58, 0, 0, 0, 1.04, 5, 'VOLTAGE OVERVIEW', 'LEVEL 03 · VOLTAGE OVERVIEW');
+  segments[2].gantry = { type: 'start', label: 'VOLTAGE OVERVIEW', color: PALETTE.cyan };
+  for (let i = 0; i < 4; i++) segments[i].isStartFinish = true;
+  for (let i = 20; i < 24; i++) {
+    segments[i].boostPad = { xMin: -0.24, xMax: 0.24, color: PALETTE.cyan };
+  }
+
+  // 2. Branching Split 01 + Crossing Traffic Guard
+  const b1Start = segments.length;
+  addRoad(12, 66, 12, 1.6, 14, 1.05, 5, 'HIGH-VOLT FORK 01', 'SIMULTANEOUS TARGETS!');
+  addDualSplit(b1Start + 10, segments.length - 6, 'SUPER AMBER  |  EXPRESS CYAN');
+
+  // 3. Coordinated Moving Traffic & Collapsing Deck Section
+  const t1Start = segments.length;
+  addRoad(10, 62, 10, -1.8, -10, 1.02, 5, 'OVERPASS TRAFFIC', 'TIME TRAFFIC & DECK GAPS');
+  if (segments[t1Start + 14]) {
+    segments[t1Start + 14].sprites.push({
+      type: 'crossing_drone', baseOffset: -0.9, offset: -0.9, dir: 1, speed: 1.05,
+      width: 280, height: 165, hazard: true, dynamic: true, halfHit: 0.15,
+    });
+  }
+  for (let ci = t1Start + 26; ci < t1Start + 40; ci++) {
+    segments[ci].collapsing = { active: true, xMin: -0.34, xMax: 0.34, cycleSpeed: 1.55, phase: 0.4, collapsed: false };
+  }
+  if (segments[t1Start + 52]) {
+    segments[t1Start + 52].sprites.push({
+      type: 'moving_barrier', baseOffset: 0, offset: 0, amp: 0.6, speed: 2.25, phase: 0.2,
+      width: 330, height: 220, hazard: true, dynamic: true, halfHit: 0.17,
+    });
+  }
+  const cp1Idx = segments.length - 2;
+  segments[cp1Idx].checkpoint = { id: 1, label: 'CHECKPOINT 01', color: PALETTE.cyan };
+  segments[cp1Idx].gantry = { type: 'checkpoint', label: 'CHECKPOINT 01', color: PALETTE.cyan };
+
+  // 4. Razor-Narrow Collection Corridor 01 (3-Lane Plasma Chute!)
+  const chStart = segments.length;
+  addRoad(10, 60, 10, 0.4, -12, 0.78, 3, 'NARROW CHUTE', 'RAZOR COLLECTION CORRIDOR');
+  const chEnd = segments.length;
+  segments[chStart + 6].gantry = { type: 'surge', label: 'RAZOR CHUTE · 3-LANE', color: PALETTE.cyan };
+  for (let i = chStart + 6; i < chEnd - 6; i++) {
+    segments[i].route = ENERGY_ROUTE_TYPES.CENTER_CHUTE;
+    const local = i - (chStart + 6);
+    if (local % 10 === 4) {
+      segments[i].sprites.push({ type: 'arc_pylon', offset: -0.34, width: 105, height: 360, hazard: true });
+      segments[i].sprites.push({ type: 'arc_pylon', offset: 0.34, width: 105, height: 360, hazard: true });
+    }
+    if (local % 6 === 2) {
+      segments[i].pickups.push({ offset: 0, collected: false, color: PALETTE.cyan, value: 11 });
+    }
+  }
+
+  // 5. Steep Reactor Climb — Strategically Timed Acceleration Management!
+  const clStart = segments.length;
+  addRoad(12, 60, 12, -1.2, 34, 1.0, 5, 'REACTOR CLIMB', 'SAVE & TIME YOUR BURST!');
+  segments[clStart + 4].gantry = { type: 'danger', label: 'MANAGE RESERVE · CLIMB', color: PALETTE.amber };
+  if (segments[clStart + 32]) {
+    segments[clStart + 32].sprites.push({
+      type: 'rotating_hazard', offset: 0, baseOffset: 0, angle: 0, spinSpeed: 2.8,
+      width: 560, height: 440, hazard: true, dynamic: true, halfHit: 0.24,
+    });
+  }
+  const cp2Idx = segments.length - 2;
+  segments[cp2Idx].checkpoint = { id: 2, label: 'CHECKPOINT 02', color: PALETTE.amber };
+  segments[cp2Idx].gantry = { type: 'checkpoint', label: 'CHECKPOINT 02', color: PALETTE.amber };
+
+  // 6. Branching Split 02 (Downhill Banked Split!)
+  const b2Start = segments.length;
+  addRoad(14, 66, 14, 2.5, -24, 1.06, 5, 'VOLTAGE FORK 02', 'BURN SURGE ON EXIT!');
+  addDualSplit(b2Start + 10, segments.length - 6, 'OVERCHARGE  |  EXPRESS');
+
+  // 7. Narrow Side Danger Lane Collection Corridor 02 (Super Cells + Barriers!)
+  const dlStart = segments.length;
+  addRoad(12, 64, 12, -2.4, 8, 1.0, 5, 'HIGH-RISK SIDE LANE', 'DIVE RIGHT FOR SUPER CELLS');
+  const dlEnd = segments.length;
+  segments[dlStart + 4].gantry = { type: 'danger', label: 'DANGER LANE · SUPER CELLS ▶', color: PALETTE.crimson };
+  for (let i = dlStart + 8; i < dlEnd - 6; i++) {
+    const local = i - (dlStart + 8);
+    segments[i].route = ENERGY_ROUTE_TYPES.DANGER_LANE_RIGHT;
+    if (local % 4 === 0) {
+      segments[i].sprites.push({ type: 'plasma_post', offset: 1.05, width: 92, height: 430, hazard: true });
+    }
+    if (local % 12 === 4) {
+      segments[i].pickups.push({ offset: 0.77, collected: false, color: '#ffe066', value: 16, super: true });
+    } else if (local % 12 === 10 && i < dlEnd - 12) {
+      segments[i].sprites.push({ type: 'lane_hazard', offset: 0.77, width: 290, height: 220, hazard: true, halfHit: 0.16 });
+    }
+  }
+  const cp3Idx = segments.length - 2;
+  segments[cp3Idx].checkpoint = { id: 3, label: 'FINAL OVERDRIVE', color: PALETTE.cyan };
+  segments[cp3Idx].gantry = { type: 'checkpoint', label: 'FINAL OVERDRIVE', color: PALETTE.cyan };
+
+  // 8. Final Branching Split 03 -> Finish Sprint (exact loop elevation closure)
+  const b3Start = segments.length;
+  addRoad(12, 58, 12, -0.8, 6, 1.06, 5, 'FINAL SPLIT', 'ALL-OUT SURGE FINISH!');
+  addDualSplit(b3Start + 10, segments.length - 6, 'FINAL AMBER  |  FINAL CYAN');
+  const remainingY = -lastY() / segLen;
+  addRoad(10, 48, 10, 0.25, remainingY, 1.04, 5, 'VOLTAGE OVERVIEW', null);
+
+  // Towering industrial horizon scenery
+  for (let i = 10; i < segments.length - 6; i++) {
+    const seg = segments[i];
+    if (i % 44 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: i % 88 === 0 ? PALETTE.cyan : PALETTE.amber };
+    }
+    if (i % 10 === 0) {
+      seg.sprites.push({ type: 'side_tower', offset: -1.44, width: 220, height: 880, hazard: false });
+      seg.sprites.push({ type: 'side_tower', offset: 1.44, width: 220, height: 880, hazard: false });
+    }
+    if (i % 16 === 4) {
+      const t = i % 48 === 4 ? 'cooling_tower' : i % 32 === 4 ? 'gantry_crane' : 'reactor_silo';
+      seg.sprites.push({
+        type: t, offset: -2.35, width: t === 'cooling_tower' ? 920 : t === 'gantry_crane' ? 680 : 540,
+        height: t === 'cooling_tower' ? 1680 : t === 'gantry_crane' ? 1950 : 1280, hazard: false,
+      });
+      seg.sprites.push({
+        type: t, offset: 2.35, width: t === 'cooling_tower' ? 920 : t === 'gantry_crane' ? 680 : 540,
+        height: t === 'cooling_tower' ? 1680 : t === 'gantry_crane' ? 1950 : 1280, hazard: false,
+      });
+    }
+  }
+
+  return {
+    name: 'LEVEL 03 · VOLTAGE OVERVIEW',
+    segments,
+    segmentLength: segLen,
+    totalLength: segments.length * segLen,
+    minimapPoints: buildMinimapPoints(segments),
+    checkpoints: [
+      { id: 1, index: cp1Idx, label: 'CHECKPOINT 01', color: PALETTE.cyan, frac: cp1Idx / segments.length },
+      { id: 2, index: cp2Idx, label: 'CHECKPOINT 02', color: PALETTE.amber, frac: cp2Idx / segments.length },
+      { id: 3, index: cp3Idx, label: 'FINAL OVERDRIVE', color: PALETTE.cyan, frac: cp3Idx / segments.length },
+    ],
+  };
+}
+
 export function buildMinimapPoints(segments) {
   const pts = [];
   let x = 0;
