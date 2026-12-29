@@ -593,7 +593,9 @@ export class RaceEngine {
     const paceBonus = Math.min(PHYSICS.maxPaceBonus, this.raceTime * PHYSICS.paceRampPerSec);
     this.progressiveSpeedBonus = lapBonus + paceBonus;
 
-    const baseMax = GAME_CONFIG.maxSpeed * craft.topSpeedMult + this.progressiveSpeedBonus;
+    const baseMax =
+      GAME_CONFIG.maxSpeed * craft.topSpeedMult * (this.track.speedMult || 1.0) +
+      this.progressiveSpeedBonus;
     const targetTopSpeed =
       baseMax +
       (this.inConduit ? this.activeRoute.speedBonus : 0) +

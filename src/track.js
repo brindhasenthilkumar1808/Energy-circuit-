@@ -1300,6 +1300,212 @@ export function buildReactorRun() {
   };
 }
 
+// Phase 15: Level Five — BREAKER (Championship Finale)
+// Maximum-speed survival finale combining collapsing lanes, simultaneous dual-branch
+// energy objectives, unpredictable mines/rotors/drones, overheating decks, and surge exits.
+export function buildBreakerFinale() {
+  const segLen = GAME_CONFIG.segmentLength;
+  const segments = [];
+
+  function lastY() {
+    return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+  }
+
+  function addSegment(curve, y, widthScale, laneCount, section, cue = null) {
+    const n = segments.length;
+    const isLight = Math.floor(n / GAME_CONFIG.rumbleLength) % 2 === 0;
+    segments.push({
+      index: n,
+      p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
+      p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
+      curve,
+      widthScale,
+      laneCount,
+      section,
+      trainingCue: cue,
+      route: null,
+      overheat: null,
+      collapsing: null,
+      splitWarning: false,
+      boostPad: null,
+      boostPad2: null,
+      checkpoint: null,
+      gantry: null,
+      sprites: [],
+      pickups: [],
+      isLight,
+      isStartFinish: false,
+      color: {
+        road: isLight ? '#1e1928' : '#14101d',
+        rumble: isLight ? '#ff3855' : '#2a1830',
+        lane: isLight ? 'rgba(42, 232, 255, 0.45)' : 'rgba(255, 56, 85, 0.14)',
+        ground: isLight ? '#100a18' : '#08050d',
+      },
+      clip: 0,
+      fog: 1,
+    });
+  }
+
+  function addRoad(enter, hold, leave, curve, yDelta, widthScale, laneCount, section, cue = null) {
+    const startY = lastY();
+    const endY = startY + yDelta * segLen;
+    const total = enter + hold + leave;
+    for (let n = 0; n < total; n++) {
+      let c = curve;
+      if (n < enter) c = easeIn(0, curve, n / Math.max(1, enter));
+      else if (n >= enter + hold) c = easeInOut(curve, 0, (n - enter - hold) / Math.max(1, leave));
+      addSegment(c, easeInOut(startY, endY, n / total), widthScale, laneCount, section, n === 2 ? cue : null);
+    }
+  }
+
+  function addDualSplit(startIdx, endIdx, label) {
+    for (let i = Math.max(0, startIdx - 12); i < startIdx; i++) {
+      segments[i].splitWarning = true;
+    }
+    if (startIdx >= 2) {
+      segments[startIdx - 2].gantry = { type: 'branch', label: `◀ ${label} ▶`, color: PALETTE.crimson };
+    }
+    for (let i = startIdx; i < endIdx && i < segments.length; i++) {
+      const seg = segments[i];
+      const local = i - startIdx;
+      seg.route = ENERGY_ROUTE_TYPES.DUAL_BRANCH;
+      if (local > 2 && local < endIdx - startIdx - 3 && local % 5 === 0) {
+        seg.sprites.push({ type: 'median_pylon', offset: 0, width: 140, height: 390, hazard: true, halfHit: 0.13 });
+      }
+      if (local % 8 === 3) {
+        seg.pickups.push({ offset: -0.56, collected: false, color: '#ffe066', value: 16, super: true });
+        seg.pickups.push({ offset: 0.56, collected: false, color: PALETTE.cyan, value: 11, super: false });
+      }
+      if (i >= endIdx - 5 && i <= endIdx - 1) {
+        seg.boostPad = { xMin: -0.78, xMax: -0.34, color: PALETTE.amber };
+        seg.boostPad2 = { xMin: 0.34, xMax: 0.78, color: PALETTE.cyan };
+      }
+    }
+  }
+
+  // 1. Maximum-Speed Championship Launch Straight
+  addRoad(0, 58, 0, 0, 0, 1.04, 5, 'BREAKER FINALE', 'LEVEL 05 · BREAKER FINALE');
+  segments[2].gantry = { type: 'start', label: 'CIRCUIT BREAKER · FINALE', color: PALETTE.crimson };
+  for (let i = 0; i < 4; i++) segments[i].isStartFinish = true;
+  for (let i = 16; i < 21; i++) {
+    segments[i].boostPad = { xMin: -0.3, xMax: 0.3, color: PALETTE.cyan };
+  }
+
+  // 2. Collapsing Lanes + Simultaneous Split 01
+  const c1Start = segments.length;
+  addRoad(10, 62, 10, 1.8, -14, 1.02, 5, 'FRACTURE DROP', 'COLLAPSING LANES AHEAD!');
+  for (let i = c1Start + 10; i < c1Start + 26; i++) {
+    segments[i].collapsing = { active: true, xMin: -0.34, xMax: 0.34, cycleSpeed: 1.65, phase: 0.2, collapsed: false };
+  }
+  for (let i = c1Start + 34; i < c1Start + 50; i++) {
+    segments[i].collapsing = { active: true, xMin: 0.28, xMax: 0.96, cycleSpeed: 1.75, phase: 1.3, collapsed: false };
+  }
+  if (segments[c1Start + 62]) {
+    segments[c1Start + 62].sprites.push({
+      type: 'unstable_mine', baseOffset: -0.32, offset: -0.32, phase: 0.5,
+      width: 215, height: 215, hazard: true, dynamic: true, halfHit: 0.14,
+    });
+  }
+  const b1Start = segments.length;
+  addRoad(12, 62, 12, -1.6, 18, 1.06, 5, 'BREAKER SPLIT 01', 'SIMULTANEOUS OBJECTIVES!');
+  addDualSplit(b1Start + 10, segments.length - 6, 'SUPER AMBER  |  EXPRESS CYAN');
+  const cp1Idx = segments.length - 2;
+  segments[cp1Idx].checkpoint = { id: 1, label: 'BREAKER GATE 01', color: PALETTE.cyan };
+  segments[cp1Idx].gantry = { type: 'checkpoint', label: 'BREAKER GATE 01', color: PALETTE.cyan };
+
+  // 3. Unpredictable Hazard Gauntlet (Mines + Turbines + Crossing Drones + Sweeping Barriers!)
+  const hStart = segments.length;
+  addRoad(10, 82, 10, 2.2, 12, 0.98, 5, 'CHAOS SECTOR', 'UNPREDICTABLE HAZARDS!');
+  const hEnd = segments.length;
+  segments[hStart + 12].sprites.push({
+    type: 'rotating_hazard', offset: 0, baseOffset: 0, angle: 0, spinSpeed: 3.1,
+    width: 560, height: 440, hazard: true, dynamic: true, halfHit: 0.24,
+  });
+  segments[hStart + 28].sprites.push({
+    type: 'crossing_drone', baseOffset: -0.9, offset: -0.9, dir: 1, speed: 1.15,
+    width: 280, height: 165, hazard: true, dynamic: true, halfHit: 0.15,
+  });
+  for (const off of [42, 54, 66]) {
+    segments[hStart + off].sprites.push({
+      type: 'unstable_mine', baseOffset: off % 2 === 0 ? 0.35 : -0.35, offset: 0,
+      phase: off * 0.27, width: 215, height: 215, hazard: true, dynamic: true, halfHit: 0.14,
+    });
+  }
+  segments[hStart + 78].sprites.push({
+    type: 'moving_barrier', baseOffset: 0, offset: 0, amp: 0.65, speed: 2.7, phase: 1.1,
+    width: 330, height: 220, hazard: true, dynamic: true, halfHit: 0.17,
+  });
+  const cp2Idx = hEnd - 2;
+  segments[cp2Idx].checkpoint = { id: 2, label: 'CORE SURVIVAL', color: PALETTE.amber };
+  segments[cp2Idx].gantry = { type: 'checkpoint', label: 'CORE SURVIVAL', color: PALETTE.amber };
+
+  // 4. Survival Sequence: Overheating Deck + Narrow Collapsing Lanes!
+  const sStart = segments.length;
+  addRoad(12, 72, 12, -2.5, -16, 0.92, 4, 'BREAKER CORE', 'SURVIVE THE CORE!');
+  for (let i = sStart + 10; i < sStart + 42; i++) {
+    segments[i].overheat = { xMin: -0.96, xMax: -0.18 };
+  }
+  for (let i = sStart + 46; i < sStart + 78; i++) {
+    segments[i].collapsing = { active: true, xMin: -0.96, xMax: -0.22, cycleSpeed: 1.8, phase: 0.7, collapsed: false };
+    segments[i].overheat = { xMin: 0.35, xMax: 0.96 };
+  }
+  segments[sStart + 32].pickups.push({ offset: 0.45, collected: false, color: '#ffe066', value: 16, super: true });
+  segments[sStart + 62].pickups.push({ offset: 0.08, collected: false, color: '#ffe066', value: 16, super: true });
+
+  // 5. Dual Split 02 -> Final Showdown Sprint!
+  const b2Start = segments.length;
+  addRoad(12, 64, 12, 1.4, 8, 1.06, 5, 'FINAL BREAKER SPLIT', 'MAXIMUM VELOCITY!');
+  addDualSplit(b2Start + 10, segments.length - 6, 'FINAL AMBER  |  FINAL CYAN');
+  const cp3Idx = segments.length - 2;
+  segments[cp3Idx].checkpoint = { id: 3, label: 'FINAL SHOWDOWN', color: PALETTE.crimson };
+  segments[cp3Idx].gantry = { type: 'checkpoint', label: 'FINAL SHOWDOWN', color: PALETTE.crimson };
+
+  // 6. Final Sprint (exact loop closure)
+  const remainingY = -lastY() / segLen;
+  addRoad(10, 50, 10, -0.45, remainingY, 1.06, 5, 'BREAKER FINALE', null);
+  for (let i = segments.length - 24; i < segments.length - 19; i++) {
+    segments[i].boostPad = { xMin: -0.42, xMax: 0.42, color: PALETTE.cyan };
+  }
+
+  // Intense championship scenery
+  for (let i = 10; i < segments.length - 6; i++) {
+    const seg = segments[i];
+    if (i % 42 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: i % 84 === 0 ? PALETTE.crimson : PALETTE.cyan };
+    }
+    if (i % 10 === 0) {
+      seg.sprites.push({ type: 'side_tower', offset: -1.44, width: 220, height: 900, hazard: false });
+      seg.sprites.push({ type: 'side_tower', offset: 1.44, width: 220, height: 900, hazard: false });
+    }
+    if (i % 16 === 4) {
+      const t = i % 32 === 4 ? 'cooling_tower' : 'gantry_crane';
+      seg.sprites.push({
+        type: t, offset: -2.32, width: t === 'cooling_tower' ? 960 : 700,
+        height: t === 'cooling_tower' ? 1760 : 1980, hazard: false,
+      });
+      seg.sprites.push({
+        type: t, offset: 2.32, width: t === 'cooling_tower' ? 960 : 700,
+        height: t === 'cooling_tower' ? 1760 : 1980, hazard: false,
+      });
+    }
+  }
+
+  return {
+    name: 'LEVEL 05 · BREAKER FINALE',
+    isFinale: true,
+    speedMult: 1.12, // Maximum championship speed!
+    segments,
+    segmentLength: segLen,
+    totalLength: segments.length * segLen,
+    minimapPoints: buildMinimapPoints(segments),
+    checkpoints: [
+      { id: 1, index: cp1Idx, label: 'BREAKER GATE 01', color: PALETTE.cyan, frac: cp1Idx / segments.length },
+      { id: 2, index: cp2Idx, label: 'CORE SURVIVAL', color: PALETTE.amber, frac: cp2Idx / segments.length },
+      { id: 3, index: cp3Idx, label: 'FINAL SHOWDOWN', color: PALETTE.crimson, frac: cp3Idx / segments.length },
+    ],
+  };
+}
+
 export function buildMinimapPoints(segments) {
   const pts = [];
   let x = 0;
