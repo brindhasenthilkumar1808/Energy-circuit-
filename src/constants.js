@@ -64,14 +64,18 @@ export const PHYSICS = {
   collisionCooldown: 0.38,
 };
 
-// Phase 7: Strategic Energy Reservoir Specs (100 EU limited capacity)
+// Phase 7 & 8: Strategic Energy Reservoir & Acceleration Burst Specs (100 EU limited capacity)
 export const ENERGY_RESERVOIR = {
   maxCapacity: 100, // discrete Energy Units (EU)
-  boostMinReserve: 30, // EU needed to ignite Overdrive
+  boostMinReserve: 25, // EU cost for a surgical acceleration burst!
+  burstCost: 25, // instant EU converted into a temporary speed surge
+  burstDuration: 1.35, // seconds of surge velocity per burst
+  burstSpeedKick: 1450, // instant forward velocity spike on ignition
+  burstBonusSpeed: 5200, // elevated speed ceiling during burst
   lowWarningThreshold: 25, // EU threshold for low-energy pulse
   fullThreshold: 99.5, // EU threshold for PEAK / FULL warning
   depleteCooldown: 1.6, // lockout seconds if drained all the way to 0 EU!
-  drainPerSec: 36, // EU/sec consumed during active Overdrive boost
+  drainPerSec: 36, // EU/sec consumed during sustained hold overdrive
 };
 
 GAME_CONFIG.cameraDepth = 1 / Math.tan(((GAME_CONFIG.fieldOfView / 2) * Math.PI) / 180);
