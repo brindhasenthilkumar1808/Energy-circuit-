@@ -1,0 +1,406 @@
+// ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
+
+import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
+import { SoundEngine } from './audio.js';
+import { RaceEngine } from './engine.js';
+import { RaceRenderer } from './renderer.js';
+
+const $ = (id) => document.getElementById(id);
+
+const els = {
+  canvas: $('game-canvas'),
+  minimap: $('minimap-canvas'),
+  hud: $('hud'),
+  titleScreen: $('title-screen'),
+  pauseScreen: $('pause-screen'),
+  finishScreen: $('finish-screen'),
+  countdownOverlay: $('countdown-overlay'),
+  countdownText: $('countdown-text'),
+  craftCards: $('craft-cards'),
+  // Vignettes
+  vigBoost: $('vignette-boost'),
+  vigConduit: $('vignette-conduit'),
+  vigShock: $('vignette-shock'),
+  // HUD fields
+  pos: $('hud-pos'),
+  lap: $('hud-lap'),
+  time: $('hud-time'),
+  section: $('hud-section'),
+  callout: $('hud-callout'),
+  hullVal: $('hud-hull-val'),
+  hullFill: $('hud-hull-fill'),
+  chainBadge: $('chain-badge'),
+  chain: $('hud-chain'),
+  arcStatus: $('hud-arc-status'),
+  arcPct: $('hud-arc-pct'),
+  arcFill: $('hud-arc-fill'),
+  conduitState: $('hud-conduit-state'),
+  speed: $('hud-speed'),
+  boostTag: $('hud-boost-tag'),
+  speedFill: $('hud-speed-fill'),
+  // Results
+  resPos: $('res-pos'),
+  resTime: $('res-time'),
+  resBest: $('res-best'),
+  resMaxSpeed: $('res-maxspeed'),
+  resRoute: $('res-route'),
+  resChain: $('res-chain'),
+  resShocks: $('res-shocks'),
+  resStandings: $('res-standings'),
+  // Buttons
+  btnStart: $('btn-start'),
+  btnMute: $('btn-mute'),
+  btnPause: $('btn-pause'),
+  btnResume: $('btn-resume'),
+  btnRestartPause: $('btn-restart-pause'),
+  btnQuit: $('btn-quit'),
+  btnRaceAgain: $('btn-race-again'),
+  btnBackTitle: $('btn-back-title'),
+};
+
+const minimapCtx = els.minimap.getContext('2d');
+const sound = new SoundEngine();
+const engine = new RaceEngine(sound);
+const renderer = new RaceRenderer(els.canvas);
+
+let selectedCraftId = CRAFT_PRESETS[0].id;
+let prevMode = engine.mode;
+let lastCountdownShown = '';
+
+function formatTime(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '--:--.--';
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const cs = Math.floor((sec * 100) % 100);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
+}
+
+function ordinal(n) {
+  if (n === 1) return '1ST';
+  if (n === 2) return '2ND';
+  if (n === 3) return '3RD';
+  return `${n}TH`;
+}
+
+// Render selectable craft chassis cards
+function buildCraftSelector() {
+  els.craftCards.innerHTML = '';
+  for (const craft of CRAFT_PRESETS) {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = `craft-card${craft.id === selectedCraftId ? ' selected' : ''}`;
+    card.innerHTML = `
+      <div class="craft-top">
+        <span class="craft-name">${craft.name}</span>
+        <span class="craft-swatch" style="background: linear-gradient(90deg, ${craft.primary}, ${craft.secondary})"></span>
+      </div>
+      <div class="craft-role">${craft.role}</div>
+      <div class="craft-stat-row"><span>SPEED</span><div class="mini-bar"><div style="width:${craft.stats.speed}%"></div></div></div>
+      <div class="craft-stat-row"><span>ACCEL</span><div class="mini-bar"><div style="width:${craft.stats.accel}%"></div></div></div>
+      <div class="craft-stat-row"><span>GRIP</span><div class="mini-bar"><div style="width:${craft.stats.grip}%"></div></div></div>
+      <div class="craft-stat-row"><span>ARC</span><div class="mini-bar"><div style="width:${craft.stats.arc}%"></div></div></div>
+    `;
+    card.addEventListener('click', () => {
+      selectedCraftId = craft.id;
+      engine.setCraft(craft.id);
+      buildCraftSelector();
+    });
+    els.craftCards.appendChild(card);
+  }
+}
+
+function startNewRace() {
+  sound.unlock();
+  engine.setCraft(selectedCraftId);
+  engine.startRace();
+  els.titleScreen.classList.add('hidden');
+  els.pauseScreen.classList.add('hidden');
+  els.finishScreen.classList.add('hidden');
+  els.hud.classList.remove('hidden');
+  els.hud.setAttribute('aria-hidden', 'false');
+}
+
+function showTitle() {
+  engine.returnToAttract();
+  els.titleScreen.classList.remove('hidden');
+  els.pauseScreen.classList.add('hidden');
+  els.finishScreen.classList.add('hidden');
+  els.countdownOverlay.classList.add('hidden');
+  els.hud.classList.add('hidden');
+  els.hud.setAttribute('aria-hidden', 'true');
+  els.vigBoost.style.opacity = '0';
+  els.vigConduit.style.opacity = '0';
+  els.vigShock.style.opacity = '0';
+}
+
+function showFinishScreen() {
+  els.finishScreen.classList.remove('hidden');
+  els.resPos.textContent = ordinal(engine.rank);
+  els.resTime.textContent = formatTime(engine.raceTime);
+  els.resBest.textContent = formatTime(engine.bestLapTime);
+  els.resMaxSpeed.textContent = `${engine.maxSpeedKmh} KM/H`;
+  els.resRoute.textContent = `${engine.getEnergyRoutePercent()}%`;
+  els.resChain.textContent = `x${engine.peakChain.toFixed(1)}`;
+  els.resShocks.textContent = `${engine.shockCount}`;
+
+  els.resStandings.innerHTML = engine.standings
+    .map(
+      (s) => `
+      <div class="standing-row${s.isPlayer ? ' player' : ''}">
+        <span class="standing-rank">${s.rank}.</span>
+        <span>${s.name}</span>
+        <span class="standing-time">${formatTime(s.time)}</span>
+      </div>`
+    )
+    .join('');
+}
+
+function drawMinimap() {
+  const ctx = minimapCtx;
+  const w = els.minimap.width;
+  const h = els.minimap.height;
+  const pts = engine.track.minimapPoints;
+  ctx.clearRect(0, 0, w, h);
+
+  const cx = w * 0.5;
+  const cy = h * 0.5;
+  const sx = w * 0.42;
+  const sy = h * 0.4;
+
+  // Base loop track line
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(150, 178, 208, 0.42)';
+  ctx.beginPath();
+  pts.forEach((p, idx) => {
+    const px = cx + p.x * sx;
+    const py = cy + p.y * sy;
+    if (idx === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.closePath();
+  ctx.stroke();
+
+  // Highlight glowing Energy Route sections on minimap
+  ctx.lineWidth = 4.2;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    if (!p.hasRoute) continue;
+    const next = pts[(i + 1) % pts.length];
+    ctx.strokeStyle = p.routeColor || '#ffae2b';
+    ctx.beginPath();
+    ctx.moveTo(cx + p.x * sx, cy + p.y * sy);
+    ctx.lineTo(cx + next.x * sx, cy + next.y * sy);
+    ctx.stroke();
+  }
+
+  // Helper to get point on minimap for track z
+  const pointForZ = (z) => {
+    const frac = (((z % engine.track.totalLength) + engine.track.totalLength) % engine.track.totalLength) / engine.track.totalLength;
+    const idx = Math.min(pts.length - 1, Math.floor(frac * pts.length));
+    return pts[idx];
+  };
+
+  // Rival blips
+  ctx.fillStyle = 'rgba(255, 110, 110, 0.85)';
+  for (const r of engine.rivals) {
+    const p = pointForZ(r.z);
+    ctx.beginPath();
+    ctx.arc(cx + p.x * sx, cy + p.y * sy, 2.8, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Player blip
+  const pp = pointForZ(engine.position);
+  ctx.fillStyle = '#2ae8ff';
+  ctx.shadowColor = '#2ae8ff';
+  ctx.shadowBlur = 8;
+  ctx.beginPath();
+  ctx.arc(cx + pp.x * sx, cy + pp.y * sy, 4.4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+}
+
+function updateHud() {
+  if (engine.mode === 'attract') return;
+
+  els.pos.textContent = String(engine.rank);
+  els.lap.textContent = String(Math.min(engine.lap, GAME_CONFIG.totalLaps));
+  els.time.textContent = formatTime(engine.raceTime);
+  els.section.textContent = engine.lastSection || 'HELIOS LOOP';
+
+  const kmh = engine.getDisplaySpeed();
+  els.speed.textContent = String(kmh);
+  const boostingNow = engine.boosting || engine.padBoostTimer > 0;
+  els.speed.classList.toggle('boost', boostingNow);
+  els.boostTag.textContent = engine.boosting
+    ? 'OVERDRIVE'
+    : engine.padBoostTimer > 0
+    ? 'SURGE'
+    : engine.inConduit
+    ? 'CONDUIT'
+    : 'STD';
+  els.speedFill.style.width = `${Math.min(100, (kmh / GAME_CONFIG.maxDisplayKmh) * 100)}%`;
+
+  // ARC gauge
+  const arcPct = Math.round(engine.arc);
+  els.arcPct.textContent = `${arcPct}%`;
+  els.arcFill.style.width = `${arcPct}%`;
+  els.arcFill.classList.toggle('boosting', boostingNow);
+  els.arcStatus.textContent = engine.boosting
+    ? 'OVERDRIVE ACTIVE'
+    : arcPct >= GAME_CONFIG.arcBoostMin
+    ? 'BOOST READY'
+    : 'CHARGING ARC';
+
+  if (engine.inConduit && engine.activeRoute) {
+    els.conduitState.textContent = engine.activeRoute.label;
+    els.conduitState.className = 'state-chip locked';
+  } else if (boostingNow) {
+    els.conduitState.textContent = 'SURGE VELOCITY';
+    els.conduitState.className = 'state-chip overdrive';
+  } else if (engine.drafting) {
+    els.conduitState.textContent = 'SLIPSTREAM +ARC';
+    els.conduitState.className = 'state-chip overdrive';
+  } else {
+    els.conduitState.textContent = 'SAFE LINE';
+    els.conduitState.className = 'state-chip';
+  }
+
+  // Hull & Chain
+  const hullPct = Math.round(engine.hull);
+  els.hullVal.textContent = `${hullPct}%`;
+  els.hullFill.style.width = `${hullPct}%`;
+  els.hullFill.style.background =
+    hullPct < 35
+      ? 'linear-gradient(90deg, #b3122b, #ff3855)'
+      : 'linear-gradient(90deg, #0b8ba8, #2ae8ff)';
+
+  els.chain.textContent = `x${engine.chain.toFixed(1)}`;
+  els.chainBadge.classList.toggle('active', engine.chain > 1.0);
+
+  // Event callout banner
+  if (engine.callout) {
+    els.callout.textContent = engine.callout.text;
+    els.callout.className = `callout-banner ${engine.callout.tone === 'cyan' ? 'cyan' : engine.callout.tone === 'crimson' ? 'crimson' : ''}`;
+  } else {
+    els.callout.classList.add('hidden');
+  }
+
+  // Vignettes
+  els.vigBoost.style.opacity = boostingNow ? '0.95' : '0';
+  els.vigConduit.style.opacity = engine.inConduit && !boostingNow ? '0.75' : '0';
+  els.vigShock.style.opacity = engine.shockTimer > 0 ? String(Math.min(1, engine.shockTimer * 2.8)) : '0';
+
+  // Countdown text
+  if (engine.mode === 'countdown') {
+    const label = Math.ceil(engine.countdownTimer) > 0 ? String(Math.ceil(engine.countdownTimer)) : 'GO!';
+    els.countdownOverlay.classList.remove('hidden');
+    if (label !== lastCountdownShown) {
+      lastCountdownShown = label;
+      els.countdownText.textContent = label;
+      els.countdownText.className = `countdown-text${label === 'GO!' ? ' go' : ''}`;
+      els.countdownText.style.animation = 'none';
+      void els.countdownText.offsetWidth;
+      els.countdownText.style.animation = '';
+    }
+  } else {
+    els.countdownOverlay.classList.add('hidden');
+    lastCountdownShown = '';
+  }
+
+  drawMinimap();
+}
+
+// Input listeners
+function handleKey(e, down) {
+  const code = e.code;
+  if (
+    ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code)
+  ) {
+    e.preventDefault();
+  }
+
+  if (down) sound.unlock();
+
+  if (code === 'ArrowLeft' || code === 'KeyA') engine.input.left = down;
+  if (code === 'ArrowRight' || code === 'KeyD') engine.input.right = down;
+  if (code === 'ArrowUp' || code === 'KeyW') engine.input.up = down;
+  if (code === 'ArrowDown' || code === 'KeyS') engine.input.down = down;
+  if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyQ' || code === 'KeyE') {
+    engine.input.drift = down;
+  }
+  if (code === 'Space') engine.input.boost = down;
+
+  if (!down) return;
+
+  if (code === 'KeyM') {
+    const muted = sound.toggleMute();
+    els.btnMute.textContent = muted ? 'OFF' : 'SFX';
+  }
+  if (code === 'Escape' || code === 'KeyP') {
+    if (engine.mode === 'racing' || engine.mode === 'paused') {
+      engine.togglePause();
+      els.pauseScreen.classList.toggle('hidden', engine.mode !== 'paused');
+    }
+  }
+  if (code === 'KeyR' && (engine.mode === 'racing' || engine.mode === 'finished' || engine.mode === 'paused')) {
+    startNewRace();
+  }
+  if (code === 'Enter' && engine.mode === 'attract') {
+    startNewRace();
+  }
+}
+
+window.addEventListener('keydown', (e) => handleKey(e, true));
+window.addEventListener('keyup', (e) => handleKey(e, false));
+window.addEventListener('resize', () => renderer.resize());
+
+// Button bindings
+els.btnStart.addEventListener('click', startNewRace);
+els.btnRaceAgain.addEventListener('click', startNewRace);
+els.btnRestartPause.addEventListener('click', startNewRace);
+els.btnQuit.addEventListener('click', showTitle);
+els.btnBackTitle.addEventListener('click', showTitle);
+els.btnResume.addEventListener('click', () => {
+  engine.togglePause();
+  els.pauseScreen.classList.add('hidden');
+});
+els.btnPause.addEventListener('click', () => {
+  engine.togglePause();
+  els.pauseScreen.classList.toggle('hidden', engine.mode !== 'paused');
+});
+els.btnMute.addEventListener('click', () => {
+  sound.unlock();
+  const muted = sound.toggleMute();
+  els.btnMute.textContent = muted ? 'OFF' : 'SFX';
+});
+
+// Fixed-timestep simulation loop
+let lastFrameTime = performance.now();
+let accumulator = 0;
+
+function frame(now) {
+  const frameDt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+  accumulator += frameDt;
+
+  while (accumulator >= GAME_CONFIG.fixedDt) {
+    engine.step(GAME_CONFIG.fixedDt, renderer.width, renderer.height);
+    accumulator -= GAME_CONFIG.fixedDt;
+  }
+
+  renderer.render(engine);
+  updateHud();
+
+  if (prevMode !== engine.mode) {
+    if (engine.mode === 'finished') {
+      showFinishScreen();
+    }
+    prevMode = engine.mode;
+  }
+
+  requestAnimationFrame(frame);
+}
+
+buildCraftSelector();
+requestAnimationFrame(frame);
