@@ -34,6 +34,8 @@ export class RaceEngine {
     this.steerAngle = 0;
     this.drifting = false;
     this.skyOffset = 0;
+    this.roadPulsePhase = 0;
+    this.speedParticles = [];
     this.cameraPitchOffset = 0;
 
     // Energy & risk-reward state (Phase 7: 100 EU Strategic Reservoir)
@@ -417,8 +419,31 @@ export class RaceEngine {
     const targetOffset = this.steerAngle * 34;
     this.screenOffsetX += (targetOffset - this.screenOffsetX) * Math.min(1, dt * 10);
 
-    // Wheel spin phase tied directly to forward velocity
+    // Wheel spin phase & velocity-synced environment pulse phase
     this.wheelPhase += this.speed * dt * 0.0052;
+    this.roadPulsePhase += this.speed * dt * 0.0011;
+
+    // Velocity-synchronized ambient wind/ember streak particles streaming past camera flanks
+    if (this.speedParticles.length < 36 && this.speed > 2600 && Math.random() < Math.min(0.9, speedRatio * 0.85)) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      this.speedParticles.push({
+        x: viewportW * 0.5 + side * (viewportW * (0.08 + Math.random() * 0.36)),
+        y: viewportH * (0.42 + Math.random() * 0.12),
+        vx: side * (180 + speedRatio * 560),
+        vy: 140 + speedRatio * 480,
+        len: 10 + speedRatio * 34 + (this.boosting ? 26 : 0),
+        life: 0.45 + Math.random() * 0.3,
+        maxLife: 0.75,
+        color: this.boosting ? '#2ae8ff' : this.inConduit ? '#ffae2b' : '#b8d7f5',
+      });
+    }
+    for (let i = this.speedParticles.length - 1; i >= 0; i--) {
+      const sp = this.speedParticles[i];
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.life -= dt;
+      if (sp.life <= 0) this.speedParticles.splice(i, 1);
+    }
 
     // 2. Energy Route & Branching Dual-Deck Detection (Core Risk-Reward Loop)
     const wasInConduit = this.inConduit;
@@ -479,7 +504,8 @@ export class RaceEngine {
       }
     } else {
       this.conduitStreakTime = Math.max(0, this.conduitStreakTime - dt * 0.5);
-      this.chain = Math.max(1.0, 1.0 + Math.floor(this.conduitStreakTime / 0.8) * 0.25);
+      const sideMinChain = Math.min(4.0, 1.0 + Math.min(3.0, this.sideChainCount * 0.25));
+      this.chain = Math.max(sideMinChain, 1.0 + Math.floor(this.conduitStreakTime / 0.8) * 0.25);
       this.addEnergy(GAME_CONFIG.arcChargePassive * dt);
     }
 

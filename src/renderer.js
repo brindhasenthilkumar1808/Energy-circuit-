@@ -64,16 +64,22 @@ export class RaceRenderer {
 
     const speedRatio = Math.min(1.4, state.speed / GAME_CONFIG.maxSpeed);
     const burstAmt = state.burstIntensity || 0;
+    const roadPulse = state.roadPulsePhase || state.time * 9.5;
+    // Dynamic camera crouch at high speed for visceral ground-rush sensation!
+    const dynCamHeight = GAME_CONFIG.cameraHeight - Math.min(140, speedRatio * 95 + burstAmt * 55);
     const fov =
       GAME_CONFIG.fieldOfView +
-      speedRatio * 10 +
+      speedRatio * 11 +
       burstAmt * 14 +
       (state.padBoostTimer > 0 ? 6 : 0);
     const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
 
-    const roll = Math.max(-0.045, Math.min(0.045, state.steerAngle * 0.03));
-    const shakeX = (Math.random() - 0.5) * state.shake * 18;
-    const shakeY = (Math.random() - 0.5) * state.shake * 14;
+    const roll = Math.max(-0.048, Math.min(0.048, state.steerAngle * 0.032));
+    // Taut velocity micro-vibration above ~900 KM/H + impact shake
+    const velVib = speedRatio > 0.92 ? (speedRatio - 0.92) * 0.22 : 0;
+    const totalShake = state.shake + velVib;
+    const shakeX = (Math.random() - 0.5) * totalShake * 18;
+    const shakeY = (Math.random() - 0.5) * totalShake * 14;
 
     ctx.save();
     ctx.translate(width / 2 + shakeX, height / 2 + shakeY);
