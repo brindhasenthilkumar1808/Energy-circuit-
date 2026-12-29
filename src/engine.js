@@ -50,6 +50,9 @@ export class RaceEngine {
     this.chain = 1.0;
     this.peakChain = 1.0;
     this.padBoostTimer = 0;
+    this.burstTimer = 0;
+    this.burstIntensity = 0;
+    this.burstsTriggered = 0;
     this.shockTimer = 0;
     this.shake = 0;
     this.drafting = false;
@@ -150,6 +153,9 @@ export class RaceEngine {
     this.chain = 1.0;
     this.peakChain = 1.0;
     this.padBoostTimer = 0;
+    this.burstTimer = 0;
+    this.burstIntensity = 0;
+    this.burstsTriggered = 0;
     this.shockTimer = 0;
     this.shake = 0;
     this.checkpointFlash = 0;
@@ -329,10 +335,12 @@ export class RaceEngine {
     const steerInput = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
 
     // Speed-sensitive steering curve: agile low-speed turn-in, planted high-speed stability
+    // Active Acceleration Burst grants +18% surge stabilizer authority for crisp dodging!
     const speedSensitivity = 1 / (1 + Math.pow(speedRatio, 1.45) * PHYSICS.highSpeedSteerDamp);
     const driftBonus = this.drifting ? 1.38 : 1.0;
+    const surgeStabilizer = this.burstTimer > 0 || this.boosting ? 1.18 : 1.0;
     const targetLatVel =
-      steerInput * PHYSICS.baseSteerSpeed * speedSensitivity * craft.handlingMult * driftBonus;
+      steerInput * PHYSICS.baseSteerSpeed * speedSensitivity * craft.handlingMult * driftBonus * surgeStabilizer;
 
     // Lateral grip stiffness + instant counter-steer bite + momentum carry during drift
     const reversingSteer = steerInput !== 0 && Math.sign(steerInput) !== Math.sign(this.lateralVel);
@@ -461,36 +469,62 @@ export class RaceEngine {
     }
     if (this.padBoostTimer > 0) this.padBoostTimer -= dt;
 
-    // 4. Strategic ARC BOOST Ignition & Depletion Lockout Penalty
+    // 4. Phase 8: Acceleration Bursts (tap converts 25 EU -> 1.35s surge; hold chains Overdrive!)
+    if (this.burstTimer > 0) this.burstTimer = Math.max(0, this.burstTimer - dt);
     const wantsBoost = this.input.boost;
     if (
       wantsBoost &&
       !this.boosting &&
+      this.burstTimer <= 0.25 &&
       this.depleteLockTimer <= 0 &&
       this.arc >= ENERGY_RESERVOIR.boostMinReserve
     ) {
+      // Convert discrete EU immediately into an explosive temporary speed surge!
+      this.arc = Math.max(0, this.arc - ENERGY_RESERVOIR.burstCost);
+      this.burstTimer = ENERGY_RESERVOIR.burstDuration;
+      this.burstsTriggered += 1;
+      this.speed += ENERGY_RESERVOIR.burstSpeedKick;
       this.boosting = true;
-      this.shake = Math.max(this.shake, 0.38);
+      this.shake = Math.max(this.shake, 0.52);
       this.sound.playBoost();
-      this.triggerCallout('OVERDRIVE!', 'cyan', 0.9);
-      this.spawnBurst(viewportW * 0.5, viewportH * 0.86, '#2ae8ff', 18, 390);
+      this.triggerCallout('SURGE BURST!', 'cyan', 0.9);
+      this.triggerArcPop(`-${ENERGY_RESERVOIR.burstCost} EU`, 'cyan', 0.65);
+      this.spawnBurst(viewportW * 0.5, viewportH * 0.86, '#2ae8ff', 22, 440);
+      if (this.arc <= 0) {
+        this.depleteLockTimer = ENERGY_RESERVOIR.depleteCooldown;
+        this.sound.playDeplete();
+      }
     }
     if (this.boosting) {
-      this.arc -= ENERGY_RESERVOIR.drainPerSec * dt;
-      if (this.arc <= 0) {
-        // Drained completely to 0 EU -> trigger OVERLOAD COOLDOWN lockout!
+      if (wantsBoost && this.burstTimer <= ENERGY_RESERVOIR.burstDuration * 0.65) {
+        this.arc -= ENERGY_RESERVOIR.drainPerSec * dt;
+      }
+      if (this.arc <= 0 && this.burstTimer <= 0) {
         this.arc = 0;
         this.boosting = false;
         this.depleteLockTimer = ENERGY_RESERVOIR.depleteCooldown;
         this.sound.playDeplete();
         this.triggerCallout('RESERVOIR DEPLETED', 'crimson', 1.15);
         this.triggerArcPop('COOLDOWN', 'crimson', 1.0);
-      } else if (!wantsBoost && this.arc < 10) {
-        this.boosting = false;
-      } else if (!wantsBoost) {
-        // Releasing Space early preserves reserve strategically!
+      } else if (!wantsBoost && this.burstTimer <= 0) {
+        // Releasing Space early preserves remaining EU reserve strategically!
         this.boosting = false;
       }
+    }
+
+    // Smooth visual burst intensity (0..1) drives motion distortion, FOV punch & edge shake
+    const targetBurstVis =
+      this.burstTimer > 0
+        ? Math.min(1, 0.55 + this.burstTimer * 0.65)
+        : this.boosting
+        ? 0.82
+        : this.padBoostTimer > 0
+        ? 0.68
+        : 0;
+    this.burstIntensity += (targetBurstVis - this.burstIntensity) * Math.min(1, dt * 10);
+    if (this.burstTimer > 0.4) {
+      // Subtle taut turbine vibration during peak surge
+      this.shake = Math.max(this.shake, 0.14);
     }
 
     // 5. Slipstream Drafting behind Rivals
@@ -513,11 +547,11 @@ export class RaceEngine {
     const targetTopSpeed =
       baseMax +
       (this.inConduit ? this.activeRoute.speedBonus : 0) +
-      (this.boosting ? GAME_CONFIG.boostBonusSpeed : 0) +
+      (this.burstTimer > 0 ? ENERGY_RESERVOIR.burstBonusSpeed : this.boosting ? GAME_CONFIG.boostBonusSpeed : 0) +
       (this.padBoostTimer > 0 ? 3400 : 0) +
       (this.drafting ? 1200 : 0);
 
-    this.accelerating = this.input.up || this.boosting || this.padBoostTimer > 0;
+    this.accelerating = this.input.up || this.boosting || this.burstTimer > 0 || this.padBoostTimer > 0;
     this.braking = !this.accelerating && this.input.down && this.speed > 250;
 
     // Net acceleration force summation (F = F_thrust - F_friction - F_drag - F_slope - F_brake)

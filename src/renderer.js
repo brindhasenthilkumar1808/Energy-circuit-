@@ -63,11 +63,12 @@ export class RaceRenderer {
       (playerSegment.p2.world.y - playerSegment.p1.world.y) * playerPercent;
 
     const speedRatio = Math.min(1.4, state.speed / GAME_CONFIG.maxSpeed);
+    const burstAmt = state.burstIntensity || 0;
     const fov =
       GAME_CONFIG.fieldOfView +
       speedRatio * 10 +
-      (state.boosting ? 11 : 0) +
-      (state.padBoostTimer > 0 ? 7 : 0);
+      burstAmt * 14 +
+      (state.padBoostTimer > 0 ? 6 : 0);
     const cameraDepth = 1 / Math.tan(((fov / 2) * Math.PI) / 180);
 
     const roll = Math.max(-0.045, Math.min(0.045, state.steerAngle * 0.03));
@@ -279,14 +280,39 @@ export class RaceRenderer {
     // 6. Spark / Conduit / Atmospheric Particles
     this.drawParticles(ctx, state.particles);
 
-    // 7. Radial Speed Lines
-    if (speedRatio > 0.72 || state.boosting || state.padBoostTimer > 0) {
-      const intensity = state.boosting
-        ? 0.92
-        : state.padBoostTimer > 0
-        ? 0.72
-        : (speedRatio - 0.72) * 1.4;
-      this.drawSpeedLines(ctx, width, height, state.time, intensity, state.boosting || state.padBoostTimer > 0);
+    // 7. Radial Speed Lines & Motion Distortion Edge Streaks during Acceleration Bursts
+    if (speedRatio > 0.72 || burstAmt > 0.08 || state.padBoostTimer > 0) {
+      const intensity = Math.max(
+        burstAmt,
+        state.padBoostTimer > 0 ? 0.72 : Math.max(0, (speedRatio - 0.72) * 1.4)
+      );
+      this.drawSpeedLines(
+        ctx,
+        width,
+        height,
+        state.time,
+        intensity,
+        burstAmt > 0.18 || state.padBoostTimer > 0
+      );
+    }
+
+    // 7b. Subtle Chromatic Motion Distortion Edge Split during Peak Surge Burst!
+    if (burstAmt > 0.2) {
+      const alpha = (burstAmt - 0.2) * 0.26;
+      const edgeW = Math.min(110, width * 0.09);
+      ctx.save();
+      const leftGrad = ctx.createLinearGradient(0, 0, edgeW, 0);
+      leftGrad.addColorStop(0, `rgba(255, 62, 118, ${alpha.toFixed(3)})`);
+      leftGrad.addColorStop(1, 'rgba(255, 62, 118, 0)');
+      ctx.fillStyle = leftGrad;
+      ctx.fillRect(0, 0, edgeW, height);
+
+      const rightGrad = ctx.createLinearGradient(width - edgeW, 0, width, 0);
+      rightGrad.addColorStop(0, 'rgba(42, 232, 255, 0)');
+      rightGrad.addColorStop(1, `rgba(42, 232, 255, ${(alpha * 1.15).toFixed(3)})`);
+      ctx.fillStyle = rightGrad;
+      ctx.fillRect(width - edgeW, 0, edgeW, height);
+      ctx.restore();
     }
 
     // 8. Illuminated Checkpoint Pass Flash

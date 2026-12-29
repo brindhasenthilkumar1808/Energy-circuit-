@@ -120,24 +120,38 @@ export class SoundEngine {
   playBoost() {
     if (!this.ready || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
+    // Layer 1: rising plasma turbine sweep
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = 'sawtooth';
     osc.frequency.setValueAtTime(140, now);
-    osc.frequency.exponentialRampToValueAtTime(680, now + 0.18);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.45);
+    osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.48);
     gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
 
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(800, now);
-    filter.frequency.exponentialRampToValueAtTime(2400, now + 0.25);
+    filter.frequency.setValueAtTime(840, now);
+    filter.frequency.exponentialRampToValueAtTime(2800, now + 0.22);
     osc.connect(filter);
     filter.connect(gain);
     gain.connect(this.master);
     osc.start(now);
-    osc.stop(now + 0.5);
+    osc.stop(now + 0.52);
+
+    // Layer 2: sub-bass sonic ignition punch
+    const sub = this.ctx.createOscillator();
+    const subGain = this.ctx.createGain();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(120, now);
+    sub.frequency.exponentialRampToValueAtTime(38, now + 0.24);
+    subGain.gain.setValueAtTime(0.32, now);
+    subGain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+    sub.connect(subGain);
+    subGain.connect(this.master);
+    sub.start(now);
+    sub.stop(now + 0.28);
   }
 
   playShock() {
