@@ -1,7 +1,7 @@
 // ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
 
 import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
-import { buildHeliosLoop } from './track.js';
+import { buildHeliosLoop, buildTrainingCircuit } from './track.js';
 import { generateTrack, GENERATOR_PRESETS } from './generator.js';
 import { SoundEngine } from './audio.js';
 import { RaceEngine } from './engine.js';
@@ -77,12 +77,14 @@ let prevMode = engine.mode;
 let lastCountdownShown = '';
 
 const TRACK_OPTIONS = [
-  { id: 'helios_loop', label: '01 · HELIOS LOOP' },
-  { id: 'volt_canyon', label: '02 · VOLT CANYON' },
-  { id: 'apex_sector', label: '03 · RANDOM GEN' },
+  { id: 'training', label: '01 · TRAINING' },
+  { id: 'helios_loop', label: '02 · HELIOS LOOP' },
+  { id: 'volt_canyon', label: '03 · VOLT CANYON' },
+  { id: 'apex_sector', label: '04 · RANDOM GEN' },
 ];
 
 function createSelectedTrack(id) {
+  if (id === 'training') return buildTrainingCircuit();
   if (id === 'volt_canyon') return generateTrack(GENERATOR_PRESETS.volt_canyon);
   if (id === 'apex_sector') return generateTrack({ ...GENERATOR_PRESETS.apex_sector, seed: undefined });
   return buildHeliosLoop();

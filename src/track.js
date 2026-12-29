@@ -367,7 +367,7 @@ export function buildHeliosLoop() {
     }
   }
 
-  // Sprinkle collectible energy cells & lane barriers along HELIOS LOOP
+  // Sprinkle collectible energy cells, static lane barriers & Phase 10 DYNAMIC obstacles along HELIOS LOOP
   for (let i = 16; i < segments.length - 10; i++) {
     const seg = segments[i];
     if (seg.route && !seg.route.isBranch && i % 6 === 0) {
@@ -395,6 +395,89 @@ export function buildHeliosLoop() {
     }
   }
 
+  // Phase 10: Signature Dynamic Obstacles placed around HELIOS LOOP
+  // 1. Moving sweeping barriers
+  for (const idx of [46, 290, 560, 740]) {
+    if (segments[idx]) {
+      segments[idx].sprites.push({
+        type: 'moving_barrier',
+        baseOffset: 0,
+        offset: 0,
+        amp: 0.58,
+        speed: 1.9 + (idx % 3) * 0.35,
+        phase: idx * 0.17,
+        width: 330,
+        height: 220,
+        hazard: true,
+        dynamic: true,
+        halfHit: 0.17,
+      });
+    }
+  }
+  // 2. Crossing perpendicular drone traffic
+  for (const idx of [210, 440, 660]) {
+    if (segments[idx]) {
+      segments[idx].sprites.push({
+        type: 'crossing_drone',
+        baseOffset: -0.9,
+        offset: -0.9,
+        dir: idx % 2 === 0 ? 1 : -1,
+        speed: 0.85,
+        width: 280,
+        height: 165,
+        hazard: true,
+        dynamic: true,
+        halfHit: 0.15,
+      });
+    }
+  }
+  // 3. Rotating plasma turbine hazards
+  for (const idx of [165, 395, 795]) {
+    if (segments[idx]) {
+      segments[idx].sprites.push({
+        type: 'rotating_hazard',
+        offset: 0,
+        baseOffset: 0,
+        angle: idx * 0.5,
+        spinSpeed: 2.6,
+        width: 560,
+        height: 440,
+        hazard: true,
+        dynamic: true,
+        halfHit: 0.24,
+      });
+    }
+  }
+  // 4. Collapsing road deck sections (safe outer lanes remain solid!)
+  for (const rangeStart of [320, 690]) {
+    for (let i = rangeStart; i < rangeStart + 14 && i < segments.length; i++) {
+      segments[i].collapsing = {
+        active: true,
+        xMin: -0.34,
+        xMax: 0.34,
+        cycleSpeed: 1.4,
+        phase: rangeStart * 0.05,
+        collapsed: false,
+      };
+    }
+  }
+  // 5. Unpredictable hovering arc mines
+  for (const idx of [118, 252, 508, 612, 822]) {
+    if (segments[idx]) {
+      segments[idx].sprites.push({
+        type: 'unstable_mine',
+        baseOffset: (idx % 2 === 0 ? 0.36 : -0.36),
+        offset: (idx % 2 === 0 ? 0.36 : -0.36),
+        phase: idx * 0.31,
+        width: 210,
+        height: 210,
+        hazard: true,
+        dynamic: true,
+        halfHit: 0.14,
+      });
+    }
+  }
+
   const totalLength = segments.length * segLen;
   const minimapPoints = buildMinimapPoints(segments);
 
@@ -405,6 +488,175 @@ export function buildHeliosLoop() {
     totalLength,
     minimapPoints,
     checkpoints,
+  };
+}
+
+// Phase 11: Level One — Accessible Industrial Training Circuit
+// Teaches: (1) Central road navigation, (2) Risky side-lane collection,
+// (3) Static obstacle avoidance, (4) Basic energy-powered acceleration.
+export function buildTrainingCircuit() {
+  const segLen = GAME_CONFIG.segmentLength;
+  const segments = [];
+
+  function lastY() {
+    return segments.length === 0 ? 0 : segments[segments.length - 1].p2.world.y;
+  }
+
+  function addSegment(curve, y, widthScale, laneCount, section, cue = null) {
+    const n = segments.length;
+    const isLight = Math.floor(n / GAME_CONFIG.rumbleLength) % 2 === 0;
+    segments.push({
+      index: n,
+      p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
+      p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
+      curve,
+      widthScale,
+      laneCount,
+      section,
+      trainingCue: cue, // optional contextual micro-lesson text
+      route: null,
+      splitWarning: false,
+      boostPad: null,
+      boostPad2: null,
+      checkpoint: null,
+      gantry: null,
+      sprites: [],
+      pickups: [],
+      isLight,
+      isStartFinish: false,
+      color: {
+        road: isLight ? PALETTE.roadLight : PALETTE.roadDark,
+        rumble: isLight ? PALETTE.rumbleLight : PALETTE.rumbleDark,
+        lane: isLight ? PALETTE.laneLight : PALETTE.laneDark,
+        ground: isLight ? PALETTE.groundLight : PALETTE.groundDark,
+      },
+      clip: 0,
+      fog: 1,
+    });
+  }
+
+  function addRoad(enter, hold, leave, curve, yDelta, widthScale, laneCount, section, cue = null) {
+    const startY = lastY();
+    const endY = startY + yDelta * segLen;
+    const total = enter + hold + leave;
+    for (let n = 0; n < total; n++) {
+      let c = curve;
+      if (n < enter) c = easeIn(0, curve, n / Math.max(1, enter));
+      else if (n >= enter + hold) c = easeInOut(curve, 0, (n - enter - hold) / Math.max(1, leave));
+      addSegment(
+        c,
+        easeInOut(startY, endY, n / total),
+        widthScale,
+        laneCount,
+        section,
+        n === 2 ? cue : null
+      );
+    }
+  }
+
+  // ZONE 1: Central Road Navigation (wide flat 5-lane industrial deck)
+  const z1Start = 0;
+  addRoad(0, 74, 0, 0, 0, 1.08, 5, '01 · CENTER LINE', 'HOLD W · STEER A / D');
+  segments[2].gantry = { type: 'start', label: 'TRAINING CIRCUIT', color: PALETTE.cyan };
+  for (let i = 0; i < 4; i++) segments[i].isStartFinish = true;
+  for (let i = 16; i < 66; i += 8) {
+    segments[i].pickups.push({ offset: 0, collected: false, color: PALETTE.cyan, value: 9 });
+  }
+  // Gentle right bend to practice staying centered through curves
+  addRoad(16, 42, 16, 1.35, 6, 1.04, 5, '01 · GENTLE CURVE', 'FOLLOW CENTER LINE');
+
+  // ZONE 2: Risky Side-Lane Collection (accessible left energy lane + Super Cells!)
+  const z2Start = segments.length;
+  addRoad(10, 68, 10, 0.55, 4, 1.04, 5, '02 · SIDE ENERGY LANE', 'STEER LEFT FOR SUPER CELLS');
+  const z2End = segments.length;
+  segments[z2Start + 4].gantry = { type: 'danger', label: '◀ SIDE ENERGY LANE', color: PALETTE.amber };
+  for (let i = z2Start + 8; i < z2End - 6; i++) {
+    const local = i - (z2Start + 8);
+    segments[i].route = ENERGY_ROUTE_TYPES.DANGER_LANE_LEFT;
+    if (local % 5 === 0) {
+      segments[i].sprites.push({ type: 'plasma_post', offset: -1.06, width: 88, height: 390, hazard: true });
+    }
+    if (local % 12 === 4) {
+      segments[i].pickups.push({ offset: -0.77, collected: false, color: '#ffe066', value: 16, super: true });
+    }
+  }
+  // Small checkpoint celebrating Zone 2
+  const cp1Idx = z2End + 2;
+
+  // ZONE 3: Static Obstacle Avoidance (well-spaced static barriers, NO moving traps!)
+  const z3Start = segments.length;
+  addRoad(6, 78, 6, -0.45, -6, 1.06, 5, '03 · OBSTACLE WEAVE', 'DODGE STATIC BARRIERS');
+  const z3End = segments.length;
+  if (segments[cp1Idx]) {
+    segments[cp1Idx].checkpoint = { id: 1, label: 'CHECKPOINT 01', color: PALETTE.cyan };
+    segments[cp1Idx].gantry = { type: 'checkpoint', label: 'CHECKPOINT 01', color: PALETTE.cyan };
+  }
+  const barrierPlan = [
+    { off: 0, idx: z3Start + 18 },
+    { off: -0.52, idx: z3Start + 36 },
+    { off: 0.52, idx: z3Start + 54 },
+    { off: 0, idx: z3Start + 72 },
+  ];
+  for (const bp of barrierPlan) {
+    if (segments[bp.idx]) {
+      segments[bp.idx].sprites.push({
+        type: 'barrier_block',
+        offset: bp.off,
+        width: 320,
+        height: 190,
+        hazard: true,
+        halfHit: 0.16,
+      });
+    }
+  }
+
+  // ZONE 4: Basic Energy-Powered Acceleration (boost payoff straight!)
+  const z4Start = segments.length;
+  addRoad(6, 76, 6, 0, -4, 1.08, 5, '04 · BOOST STRAIGHT', 'PRESS SPACE · SURGE BURST!');
+  const z4End = segments.length;
+  segments[z4Start + 4].gantry = { type: 'surge', label: 'PRESS SPACE · BURST', color: PALETTE.cyan };
+  for (let i = z4Start + 10; i < z4Start + 26; i += 4) {
+    segments[i].pickups.push({ offset: 0, collected: false, color: PALETTE.cyan, value: 12 });
+  }
+  for (let i = z4Start + 28; i < z4Start + 33; i++) {
+    segments[i].boostPad = { xMin: -0.32, xMax: 0.32, color: PALETTE.cyan };
+  }
+
+  // Gentle closing curve back to Finish
+  const remainingY = -lastY() / segLen;
+  addRoad(14, 48, 14, -1.1, remainingY, 1.08, 5, 'FINISH STRAIGHT', 'CROSS THE LINE!');
+  const cp2Idx = Math.min(segments.length - 20, z4End + 6);
+  segments[cp2Idx].checkpoint = { id: 2, label: 'FINAL SECTOR', color: PALETTE.amber };
+  segments[cp2Idx].gantry = { type: 'checkpoint', label: 'FINAL SECTOR', color: PALETTE.amber };
+
+  // Accessible Industrial Training Scenery (clean sightlines!)
+  for (let i = 10; i < segments.length - 6; i++) {
+    const seg = segments[i];
+    if (i % 48 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: PALETTE.cyan };
+    }
+    if (i % 12 === 0) {
+      seg.sprites.push({ type: 'side_tower', offset: -1.46, width: 210, height: 820, hazard: false });
+      seg.sprites.push({ type: 'side_tower', offset: 1.46, width: 210, height: 820, hazard: false });
+    }
+    if (i % 20 === 6) {
+      const t = i % 40 === 6 ? 'cooling_tower' : 'reactor_silo';
+      seg.sprites.push({ type: t, offset: -2.4, width: t === 'cooling_tower' ? 860 : 520, height: t === 'cooling_tower' ? 1580 : 1200, hazard: false });
+      seg.sprites.push({ type: t, offset: 2.4, width: t === 'cooling_tower' ? 860 : 520, height: t === 'cooling_tower' ? 1580 : 1200, hazard: false });
+    }
+  }
+
+  return {
+    name: 'LEVEL 01 · TRAINING CIRCUIT',
+    isTraining: true,
+    segments,
+    segmentLength: segLen,
+    totalLength: segments.length * segLen,
+    minimapPoints: buildMinimapPoints(segments),
+    checkpoints: [
+      { id: 1, index: cp1Idx, label: 'CHECKPOINT 01', color: PALETTE.cyan, frac: cp1Idx / segments.length },
+      { id: 2, index: cp2Idx, label: 'FINAL SECTOR', color: PALETTE.amber, frac: cp2Idx / segments.length },
+    ],
   };
 }
 

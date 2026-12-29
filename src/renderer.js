@@ -669,6 +669,41 @@ export class RaceRenderer {
       }
     }
 
+    // Phase 10: Collapsing Road Deck Panels (solid -> fracture warning -> open chasm gap!)
+    if (seg.collapsing) {
+      const c = seg.collapsing;
+      const cx1a = x1 + w1 * c.xMin;
+      const cx1b = x1 + w1 * c.xMax;
+      const cx2a = x2 + w2 * c.xMin;
+      const cx2b = x2 + w2 * c.xMax;
+      if (c.collapsed) {
+        // Dark gaping chasm revealing industrial void below
+        drawQuad(ctx, cx1a, y1, cx1b, y1, cx2b, y2, cx2a, y2, '#04060b');
+        ctx.save();
+        ctx.globalAlpha = 0.65;
+        ctx.strokeStyle = PALETTE.crimson;
+        ctx.lineWidth = Math.max(1.5, w1 * 0.018);
+        ctx.beginPath();
+        ctx.moveTo(cx1a, y1);
+        ctx.lineTo(cx2a, y2);
+        ctx.moveTo(cx1b, y1);
+        ctx.lineTo(cx2b, y2);
+        ctx.stroke();
+        ctx.restore();
+      } else if (c.warning) {
+        const blink = 0.45 + 0.45 * Math.sin(time * 28);
+        ctx.save();
+        ctx.globalAlpha = blink;
+        drawQuad(ctx, cx1a, y1, cx1b, y1, cx2b, y2, cx2a, y2, PALETTE.crimson);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha = 0.25;
+        drawQuad(ctx, cx1a, y1, cx1b, y1, cx2b, y2, cx2a, y2, '#ffae2b');
+        ctx.restore();
+      }
+    }
+
     // Payoff BOOST PADS
     const drawPad = (pad) => {
       if (!pad) return;
@@ -718,7 +753,70 @@ export class RaceRenderer {
     ctx.save();
     ctx.globalAlpha = Math.max(0.2, Math.min(1, fog * 1.15));
 
-    if (sp.type === 'lane_hazard') {
+    if (sp.type === 'moving_barrier') {
+      // Sweeping drone-mounted crimson/amber barrier wall
+      ctx.fillStyle = '#18131d';
+      ctx.fillRect(x - w * 0.5, drawTop + actualH * 0.14, w, actualH * 0.72);
+      ctx.strokeStyle = PALETTE.amber;
+      ctx.lineWidth = Math.max(1.5, w * 0.04);
+      ctx.strokeRect(x - w * 0.48, drawTop + actualH * 0.14, w * 0.96, actualH * 0.72);
+      ctx.fillStyle = PALETTE.crimson;
+      ctx.fillRect(x - w * 0.42, drawTop + actualH * 0.36, w * 0.84, Math.max(3, actualH * 0.22));
+      // Flashing top warning pods
+      ctx.fillStyle = Math.sin(time * 24) > 0 ? PALETTE.amberHot : PALETTE.crimson;
+      ctx.fillRect(x - w * 0.46, drawTop + actualH * 0.04, w * 0.22, Math.max(2, actualH * 0.1));
+      ctx.fillRect(x + w * 0.24, drawTop + actualH * 0.04, w * 0.22, Math.max(2, actualH * 0.1));
+    } else if (sp.type === 'crossing_drone') {
+      // Autonomous perpendicular traffic shuttle crossing lanes
+      const dir = sp.dir || 1;
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(x - w * 0.5, drawTop + actualH * 0.25, w, actualH * 0.62);
+      ctx.fillStyle = '#ff991f';
+      ctx.fillRect(x - w * 0.44, drawTop + actualH * 0.34, w * 0.88, Math.max(2, actualH * 0.14));
+      // Leading headlights on travel edge
+      ctx.fillStyle = '#fff5c2';
+      const leadX = dir > 0 ? x + w * 0.42 : x - w * 0.5;
+      ctx.fillRect(leadX, drawTop + actualH * 0.52, w * 0.1, Math.max(2, actualH * 0.24));
+    } else if (sp.type === 'rotating_hazard') {
+      // Spinning twin-blade plasma turbine hazard!
+      const cy = drawTop + actualH * 0.5;
+      const radius = Math.min(w, h) * 0.56;
+      ctx.translate(x, cy);
+      ctx.rotate(sp.angle || time * 2.5);
+      // Sweeping crimson laser blades
+      ctx.fillStyle = PALETTE.crimson;
+      ctx.shadowColor = PALETTE.crimson;
+      ctx.shadowBlur = 16;
+      ctx.fillRect(-radius, -Math.max(3, radius * 0.12), radius * 2, Math.max(6, radius * 0.24));
+      ctx.fillRect(-Math.max(3, radius * 0.12), -radius, Math.max(6, radius * 0.24), radius * 2);
+      // Central titanium core
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#182230';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(4, radius * 0.26), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = PALETTE.cyan;
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(2, radius * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+    } else if (sp.type === 'unstable_mine') {
+      // Erratic pulsing hovering arc mine
+      const cy = drawTop + actualH * 0.48;
+      const r = Math.max(4, Math.min(w, h) * 0.42);
+      const pulse = 0.72 + 0.28 * Math.sin(time * 26 + (sp.phase || 0));
+      ctx.fillStyle = PALETTE.crimson;
+      ctx.globalAlpha *= pulse;
+      ctx.shadowColor = PALETTE.crimson;
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(x, cy, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = '#fff0b3';
+      ctx.beginPath();
+      ctx.arc(x, cy, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (sp.type === 'lane_hazard') {
       // Narrow dangerous energy lane barrier gate — pulsing crimson plasma slats!
       const flicker = 0.72 + 0.28 * Math.sin(time * 32 + x * 0.1);
       ctx.fillStyle = '#1b1019';

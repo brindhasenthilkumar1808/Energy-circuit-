@@ -165,6 +165,7 @@ export class RaceEngine {
     this.shake = 0;
     this.checkpointFlash = 0;
     this.lastCheckpointId = 0;
+    this.lastTrainingCue = '';
     this.lap = 1;
     this.totalDistance = 0;
     this.maxSpeedKmh = 0;
@@ -287,6 +288,9 @@ export class RaceEngine {
       this.recoveryTimer = Math.max(0, this.recoveryTimer - dt);
     }
     this.arcCharging = false;
+
+    // Phase 10: Update dynamic obstacles (moving barriers, crossing drones, rotating turbines, unstable mines, collapsing decks)
+    this.updateDynamicObstacles(this.time);
 
     // Attract-mode live background flythrough
     if (this.mode === 'attract') {
@@ -690,6 +694,18 @@ export class RaceEngine {
       }
     }
 
+    // Collapsing Road Deck Section Check (safe outer lanes stay solid!)
+    if (
+      playerSeg.collapsing &&
+      playerSeg.collapsing.collapsed &&
+      this.playerX >= playerSeg.collapsing.xMin &&
+      this.playerX <= playerSeg.collapsing.xMax &&
+      this.shockTimer <= 0
+    ) {
+      this.applyShock(1.0, viewportW, viewportH);
+      this.triggerCallout('DECK COLLAPSE!', 'crimson', 0.9);
+    }
+
     // Center Chute flanking arc pylons, Branch median barrier pylons & Near-Miss adrenaline!
     if (playerSeg.sprites.length > 0 && this.shockTimer <= 0) {
       for (const sp of playerSeg.sprites) {
@@ -770,6 +786,34 @@ export class RaceEngine {
       inConduit: this.inConduit,
       chain: this.chain,
     });
+  }
+
+  updateDynamicObstacles(time) {
+    for (const seg of this.track.segments) {
+      if (seg.collapsing) {
+        const wave = Math.sin(time * seg.collapsing.cycleSpeed + seg.collapsing.phase);
+        seg.collapsing.warning = wave > 0.15 && wave <= 0.55;
+        seg.collapsing.collapsed = wave > 0.55;
+      }
+      if (!seg.sprites) continue;
+      for (const sp of seg.sprites) {
+        if (!sp.dynamic) continue;
+        if (sp.type === 'moving_barrier') {
+          sp.offset = sp.baseOffset + Math.sin(time * sp.speed + sp.phase) * sp.amp;
+        } else if (sp.type === 'crossing_drone') {
+          const cycle = ((time * sp.speed) % 2.4) - 1.2; // sweeps across [-1.2, +1.2]
+          sp.offset = cycle * sp.dir;
+        } else if (sp.type === 'rotating_hazard') {
+          sp.angle = time * sp.spinSpeed + (sp.baseOffset || 0);
+        } else if (sp.type === 'unstable_mine') {
+          // Erratic multi-harmonic jitter!
+          sp.offset =
+            sp.baseOffset +
+            Math.sin(time * 3.1 + sp.phase) * 0.18 +
+            Math.cos(time * 6.7 + sp.phase * 1.4) * 0.08;
+        }
+      }
+    }
   }
 
   applyShock(severity, viewportW, viewportH) {

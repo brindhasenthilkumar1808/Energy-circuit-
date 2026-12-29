@@ -291,10 +291,53 @@ export function generateTrack(options = {}) {
       placeBarriers(startIdx, endIdx, obstacleDensity * 0.6, 4);
       sprinkleEnergyOrbs(startIdx + 6, endIdx - 6, rng() < 0.5 ? -0.35 : 0.35, 5, PALETTE.amber);
     } else {
-      // Wide Energy Gauntlet Straight with barrier weave & dense orb lines
+      // Wide Energy Gauntlet Straight with barrier weave, dynamic hazards & dense orb lines
       addRoad(8, 52, 8, 0, yDelta, 1.14, 5, 'ENERGY GAUNTLET');
       const endIdx = segments.length;
       placeBarriers(startIdx, endIdx, obstacleDensity, 5);
+      // Add dynamic Phase 10 obstacles into generated gauntlets
+      const midIdx = Math.floor((startIdx + endIdx) * 0.5);
+      if (segments[midIdx]) {
+        segments[midIdx].sprites.push({
+          type: 'moving_barrier',
+          baseOffset: 0,
+          offset: 0,
+          amp: 0.62,
+          speed: 2.1,
+          phase: rng() * Math.PI * 2,
+          width: 330,
+          height: 220,
+          hazard: true,
+          dynamic: true,
+          halfHit: 0.17,
+        });
+      }
+      if (rng() < 0.65 && segments[startIdx + 18]) {
+        segments[startIdx + 18].sprites.push({
+          type: 'crossing_drone',
+          baseOffset: -0.9,
+          offset: -0.9,
+          dir: rng() < 0.5 ? 1 : -1,
+          speed: 0.9,
+          width: 280,
+          height: 165,
+          hazard: true,
+          dynamic: true,
+          halfHit: 0.15,
+        });
+      }
+      if (rng() < 0.55) {
+        for (let ci = startIdx + 24; ci < Math.min(endIdx - 12, startIdx + 36); ci++) {
+          segments[ci].collapsing = {
+            active: true,
+            xMin: -0.32,
+            xMax: 0.32,
+            cycleSpeed: 1.45,
+            phase: b * 0.8,
+            collapsed: false,
+          };
+        }
+      }
       sprinkleEnergyOrbs(startIdx + 6, endIdx - 6, -0.42, 4, PALETTE.amber);
       sprinkleEnergyOrbs(startIdx + 9, endIdx - 6, 0.42, 4, PALETTE.cyan);
     }
