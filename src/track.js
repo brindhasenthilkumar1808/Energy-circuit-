@@ -1,5 +1,6 @@
-// ENERGY CIRCUIT — Closed Circuit Generator & Spatial Metadata
-// Sector 01: HELIOS LOOP
+// ENERGY CIRCUIT — Phase 2: Multi-Lane Neon Highway Generator
+// Features: 5 lanes, branching dual-deck energy routes, illuminated checkpoints,
+// and industrial brutalist scenery with deep atmospheric layering.
 
 import { GAME_CONFIG, PALETTE, ENERGY_ROUTE_TYPES } from './constants.js';
 
@@ -27,10 +28,13 @@ export function buildHeliosLoop() {
       p1: { world: { y: lastY(), z: n * segLen }, camera: {}, screen: {} },
       p2: { world: { y, z: (n + 1) * segLen }, camera: {}, screen: {} },
       curve,
-      section: meta.section || 'HELIOS LOOP',
+      section: meta.section || 'HELIOS HIGHWAY',
       route: meta.route || null,
-      boostPad: meta.boostPad || null, // { xMin, xMax, color }
-      gantry: meta.gantry || null, // { type: 'start' | 'arc' | 'surge' | 'danger' }
+      splitWarning: false, // painted approach arrows ahead of branching forks
+      boostPad: meta.boostPad || null,
+      boostPad2: meta.boostPad2 || null,
+      checkpoint: null, // { id, label, color }
+      gantry: meta.gantry || null, // { type: 'start' | 'arc' | 'surge' | 'danger' | 'checkpoint' | 'branch', label, color }
       sprites: [],
       isLight,
       isStartFinish: false,
@@ -64,7 +68,7 @@ export function buildHeliosLoop() {
     }
   }
 
-  // Helper to apply an energy route & optional hazard props over a segment range
+  // Side Conduit & Plasma Chute marker
   function markEnergyRoute(startIdx, endIdx, routeType, options = {}) {
     const len = endIdx - startIdx;
     for (let i = startIdx; i < endIdx && i < segments.length; i++) {
@@ -72,29 +76,27 @@ export function buildHeliosLoop() {
       seg.route = routeType;
       const local = i - startIdx;
 
-      // Danger arc pylons flanking the narrow center chute (real physical hazard!)
       if (routeType.id === 'CENTER_CHUTE') {
         if (local % 11 === 4 && local > 4 && local < len - 4) {
           seg.sprites.push({
             type: 'arc_pylon',
-            offset: -0.34,
-            width: 110,
+            offset: -0.32,
+            width: 105,
             height: 360,
             hazard: true,
           });
           seg.sprites.push({
             type: 'arc_pylon',
-            offset: 0.34,
-            width: 110,
+            offset: 0.32,
+            width: 105,
             height: 360,
             hazard: true,
           });
         }
         if (local === 0 || local === Math.floor(len / 2)) {
-          seg.gantry = { type: 'surge', label: 'PLASMA CHUTE' };
+          seg.gantry = { type: 'surge', label: 'PLASMA CHUTE', color: PALETTE.cyan };
         }
       } else {
-        // Side Conduit: electrified crimson plasma barrier poles right on the outer edge
         const side = routeType.hazardSide;
         if (local % 4 === 0) {
           seg.sprites.push({
@@ -106,14 +108,13 @@ export function buildHeliosLoop() {
           });
         }
         if (local === 0) {
-          seg.gantry = { type: 'danger', label: 'ENERGY ROUTE' };
+          seg.gantry = { type: 'danger', label: 'ENERGY ROUTE', color: PALETTE.amber };
         }
       }
 
-      // Payoff boost pad at exit of energy route
       if (options.exitBoost && local >= len - 4 && local <= len - 1) {
         const padCenter = (routeType.xMin + routeType.xMax) * 0.5;
-        const padHalf = Math.max(0.18, (routeType.xMax - routeType.xMin) * 0.44);
+        const padHalf = Math.max(0.18, (routeType.xMax - routeType.xMin) * 0.42);
         seg.boostPad = {
           xMin: padCenter - padHalf,
           xMax: padCenter + padHalf,
@@ -123,100 +124,188 @@ export function buildHeliosLoop() {
     }
   }
 
-  // --- CIRCUIT LAYOUT: SECTOR 01 · HELIOS LOOP ---
-  // 1. Start / Finish Brutalist Straight
-  addRoad(0, 62, 0, 0, 0, { section: 'HELIOS STRAIGHT' });
+  // True branching dual-deck highway split marker
+  function markBranchSplit(startIdx, endIdx, label = 'BRANCH SPLIT') {
+    const len = endIdx - startIdx;
+    // Paint approach warning chevrons ahead of the fork
+    for (let i = Math.max(0, startIdx - 14); i < startIdx; i++) {
+      segments[i].splitWarning = true;
+    }
+    if (startIdx >= 2) {
+      segments[startIdx - 2].gantry = {
+        type: 'branch',
+        label: `◀ ${label} ▶`,
+        color: PALETTE.amber,
+      };
+    }
+
+    for (let i = startIdx; i < endIdx && i < segments.length; i++) {
+      const seg = segments[i];
+      const local = i - startIdx;
+      seg.route = ENERGY_ROUTE_TYPES.DUAL_BRANCH;
+
+      // Center median crimson arc pylons separating the two parallel branches
+      if (local > 2 && local < len - 2 && local % 5 === 0) {
+        seg.sprites.push({
+          type: 'median_pylon',
+          offset: 0,
+          width: 140,
+          height: 390,
+          hazard: true,
+          halfHit: 0.13,
+        });
+      }
+
+      // Payoff surge pads at exit of both branches (Left Amber bigger bonus!)
+      if (local >= len - 5 && local <= len - 1) {
+        seg.boostPad = { xMin: -0.78, xMax: -0.34, color: PALETTE.amber };
+        seg.boostPad2 = { xMin: 0.34, xMax: 0.78, color: PALETTE.cyan };
+      }
+    }
+  }
+
+  function addCheckpoint(idx, id, label, color = PALETTE.cyan) {
+    if (idx < 0 || idx >= segments.length) return;
+    segments[idx].checkpoint = { id, label, color };
+    segments[idx].gantry = {
+      type: 'checkpoint',
+      label,
+      color,
+    };
+  }
+
+  // --- CIRCUIT LAYOUT: SECTOR 01 · HELIOS LOOP (Phase 2 Neon Highway) ---
+  // 1. Start / Finish 5-Lane Neon Highway Straight
+  addRoad(0, 62, 0, 0, 0, { section: 'HELIOS HIGHWAY' });
   const s1End = segments.length;
 
-  // 2. Right sweeping curve with OUTER LEFT HIGH-VOLTAGE CONDUIT
+  // 2. Right Sweeping Bank with OUTER LEFT AMBER CONDUIT
   const r2Start = segments.length;
-  addRoad(18, 66, 18, 2.8, 18, { section: 'SOLAR BANK' });
+  addRoad(18, 66, 18, 2.7, 16, { section: 'SOLAR BANK' });
   const r2End = segments.length;
   markEnergyRoute(r2Start + 8, r2End - 6, ENERGY_ROUTE_TYPES.LEFT_CONDUIT, { exitBoost: true });
 
-  // 3. Crest & Fast Drop into Plasma Chute Straight
-  addRoad(12, 30, 12, -1.2, -26, { section: 'APEX DROP' });
-  const r3Start = segments.length;
-  addRoad(8, 72, 8, 0.35, -8, { section: 'PLASMA GAUNTLET' });
-  const r3End = segments.length;
-  markEnergyRoute(r3Start + 6, r3End - 6, ENERGY_ROUTE_TYPES.CENTER_CHUTE, { exitBoost: true });
+  // 3. Crest & Drop -> Branching Fork Alpha (DUAL-DECK SPLIT!)
+  addRoad(12, 26, 12, -1.0, -24, { section: 'APEX DROP' });
+  const b1Start = segments.length;
+  addRoad(10, 68, 10, 0.85, -8, { section: 'FORK ALPHA · SPLIT' });
+  const b1End = segments.length;
+  markBranchSplit(b1Start + 10, b1End - 6, 'OVERCHARGE  |  EXPRESS');
 
-  // 4. Hard Left Curve with INNER LEFT/RIGHT CONDUIT choice (outer right is blazing fast!)
+  // 4. Hard Left Curve with OUTER RIGHT CONDUIT
   const r4Start = segments.length;
-  addRoad(20, 74, 18, -3.5, 22, { section: 'TURBINE SWEEP' });
+  addRoad(20, 72, 18, -3.3, 22, { section: 'TURBINE SWEEP' });
   const r4End = segments.length;
   markEnergyRoute(r4Start + 10, r4End - 6, ENERGY_ROUTE_TYPES.RIGHT_CONDUIT, { exitBoost: true });
 
-  // 5. Rolling S-Curves (fast rhythm section)
-  addRoad(14, 34, 14, 2.6, 12, { section: 'ION CHICANE' });
-  addRoad(14, 36, 14, -2.9, -16, { section: 'ION CHICANE' });
+  // 5. Rolling Industrial S-Curves + Narrow Plasma Chute
+  const c1Start = segments.length;
+  addRoad(10, 64, 10, 0.35, -10, { section: 'PLASMA GAUNTLET' });
+  const c1End = segments.length;
+  markEnergyRoute(c1Start + 8, c1End - 8, ENERGY_ROUTE_TYPES.CENTER_CHUTE, { exitBoost: true });
 
-  // 6. High-speed Hill Climb Straight with twin surge pads
-  const r6Start = segments.length;
-  addRoad(10, 48, 10, 0, 20, { section: 'REACTOR RISE' });
-  for (let i = r6Start + 14; i < r6Start + 18; i++) {
-    segments[i].boostPad = { xMin: -0.75, xMax: -0.35, color: PALETTE.cyan };
-    segments[i].boostPad2 = { xMin: 0.35, xMax: 0.75, color: PALETTE.cyan };
-  }
+  addRoad(14, 34, 14, 2.4, 12, { section: 'ION CHICANE' });
+  addRoad(14, 34, 14, -2.7, -14, { section: 'ION CHICANE' });
 
-  // 7. Final Big Right Banked Arc — daring LEFT CONDUIT leads into finish straight!
+  // 6. Reactor Rise -> Branching Fork Beta (Dual-Deck Energy Split!)
+  const b2Start = segments.length;
+  addRoad(12, 64, 12, -0.55, 22, { section: 'REACTOR FORK · SPLIT' });
+  const b2End = segments.length;
+  markBranchSplit(b2Start + 10, b2End - 6, 'AMBER SURGE  |  CYAN LINE');
+
+  // 7. Final Overcharge Arc leading into Finish Straight
   const r7Start = segments.length;
-  addRoad(18, 66, 18, 3.1, -18, { section: 'OVERCHARGE ARC' });
+  addRoad(18, 66, 18, 3.0, -18, { section: 'OVERCHARGE ARC' });
   const r7End = segments.length;
   markEnergyRoute(r7Start + 8, r7End - 8, ENERGY_ROUTE_TYPES.LEFT_CONDUIT, { exitBoost: true });
 
-  // 8. Final Sprint back to start/finish (smooth elevation closure)
+  // 8. Final Sprint back to start/finish (exact zero elevation closure!)
   const remainingY = -lastY() / segLen;
-  addRoad(10, 44, 10, -0.4, remainingY, { section: 'HELIOS STRAIGHT' });
+  addRoad(10, 48, 10, -0.35, remainingY, { section: 'HELIOS HIGHWAY' });
 
-  // Mark start/finish line & checkered gantry
+  // Start / Finish checkered grid & gantry
   for (let i = 0; i < 4; i++) {
     segments[i].isStartFinish = true;
   }
-  segments[2].gantry = { type: 'start', label: 'HELIOS LOOP' };
+  segments[2].gantry = { type: 'start', label: 'HELIOS LOOP · START', color: PALETTE.amber };
 
-  // Place ambient trackside architecture & overhead arc gantries
-  for (let i = 10; i < segments.length - 6; i++) {
-    const seg = segments[i];
-    if (i % 48 === 0 && !seg.gantry) {
-      seg.gantry = { type: 'arc' };
-    }
-    if (i % 14 === 0) {
-      // Brutalist solar pylons / light towers well outside the track
-      seg.sprites.push({
-        type: 'side_tower',
-        offset: -1.65,
-        width: 240,
-        height: 920,
-        hazard: false,
-      });
-      seg.sprites.push({
-        type: 'side_tower',
-        offset: 1.65,
-        width: 240,
-        height: 920,
-        hazard: false,
-      });
-    } else if (i % 14 === 7) {
-      // Distant industrial monoliths
-      seg.sprites.push({
-        type: 'monolith',
-        offset: i % 28 === 7 ? -2.45 : 2.45,
-        width: 520,
-        height: 1500,
-        hazard: false,
-      });
-    }
-  }
-
-  // Mark a boost pad straight out of the start straight
+  // Twin launch boost pads on opening straight
   for (let i = 34; i < 38 && i < s1End; i++) {
     segments[i].boostPad = { xMin: -0.22, xMax: 0.22, color: PALETTE.cyan };
   }
 
-  const totalLength = segments.length * segLen;
+  // Place 4 Illuminated Checkpoints around the circuit
+  const cpPositions = [
+    { idx: Math.floor(segments.length * 0.21), label: 'CHECKPOINT 01', color: PALETTE.cyan },
+    { idx: Math.floor(segments.length * 0.46), label: 'CHECKPOINT 02', color: PALETTE.amber },
+    { idx: Math.floor(segments.length * 0.70), label: 'CHECKPOINT 03', color: PALETTE.cyan },
+    { idx: Math.floor(segments.length * 0.89), label: 'FINAL SECTOR', color: PALETTE.amber },
+  ];
+  const checkpoints = cpPositions.map((cp, i) => {
+    addCheckpoint(cp.idx, i + 1, cp.label, cp.color);
+    return { id: i + 1, index: cp.idx, label: cp.label, color: cp.color, frac: cp.idx / segments.length };
+  });
 
-  // Build normalized 2D minimap polyline from curvature integration
+  // Rich Industrial Scenery & Architectural Depth lining the neon highway
+  for (let i = 8; i < segments.length - 6; i++) {
+    const seg = segments[i];
+
+    // Overhead illuminated neon highway arches / plasma pipes
+    if (i % 44 === 0 && !seg.gantry) {
+      seg.gantry = { type: 'arc', color: i % 88 === 0 ? PALETTE.cyan : PALETTE.amber };
+    }
+
+    // Near highway truss light towers on alternating intervals
+    if (i % 10 === 0) {
+      seg.sprites.push({
+        type: 'side_tower',
+        offset: -1.42,
+        width: 220,
+        height: 860,
+        hazard: false,
+      });
+      seg.sprites.push({
+        type: 'side_tower',
+        offset: 1.42,
+        width: 220,
+        height: 860,
+        hazard: false,
+      });
+    }
+
+    // Mid-distance industrial landmarks (cooling towers, reactor silos, cranes)
+    if (i % 16 === 4) {
+      const leftType = i % 48 === 4 ? 'cooling_tower' : i % 32 === 4 ? 'gantry_crane' : 'reactor_silo';
+      const rightType = i % 48 === 20 ? 'cooling_tower' : i % 32 === 20 ? 'reactor_silo' : 'gantry_crane';
+      seg.sprites.push({
+        type: leftType,
+        offset: -2.25 - (i % 3) * 0.35,
+        width: leftType === 'cooling_tower' ? 920 : leftType === 'gantry_crane' ? 680 : 540,
+        height: leftType === 'cooling_tower' ? 1680 : leftType === 'gantry_crane' ? 1950 : 1280,
+        hazard: false,
+      });
+      seg.sprites.push({
+        type: rightType,
+        offset: 2.25 + ((i + 1) % 3) * 0.35,
+        width: rightType === 'cooling_tower' ? 920 : rightType === 'gantry_crane' ? 680 : 540,
+        height: rightType === 'cooling_tower' ? 1680 : rightType === 'gantry_crane' ? 1950 : 1280,
+        hazard: false,
+      });
+    }
+
+    // Elevated plasma pipeline pylons further back for depth parallax
+    if (i % 24 === 12) {
+      seg.sprites.push({
+        type: 'monolith',
+        offset: i % 48 === 12 ? -3.2 : 3.2,
+        width: 780,
+        height: 2100,
+        hazard: false,
+      });
+    }
+  }
+
+  const totalLength = segments.length * segLen;
   const minimapPoints = buildMinimapPoints(segments);
 
   return {
@@ -225,6 +314,7 @@ export function buildHeliosLoop() {
     segmentLength: segLen,
     totalLength,
     minimapPoints,
+    checkpoints,
   };
 }
 
@@ -240,15 +330,15 @@ function buildMinimapPoints(segments) {
       x,
       y,
       hasRoute: Boolean(seg.route),
-      routeColor: seg.route ? seg.route.color : null,
+      isBranch: Boolean(seg.route && seg.route.isBranch),
+      routeColor: seg.route ? (seg.route.isBranch ? '#ffae2b' : seg.route.color) : null,
       index: i,
     });
-    heading += seg.curve * 0.0115 * step;
-    x += Math.cos(heading) * 3.2;
-    y += Math.sin(heading) * 3.2;
+    heading += seg.curve * 0.0112 * step;
+    x += Math.cos(heading) * 3.1;
+    y += Math.sin(heading) * 3.1;
   }
 
-  // Normalize to [-1, 1] bounding box centered at origin
   let minX = Infinity,
     maxX = -Infinity,
     minY = Infinity,
@@ -266,6 +356,7 @@ function buildMinimapPoints(segments) {
     x: (p.x - cx) / (scale * 0.56),
     y: (p.y - cy) / (scale * 0.56),
     hasRoute: p.hasRoute,
+    isBranch: p.isBranch,
     routeColor: p.routeColor,
     frac: p.index / segments.length,
   }));

@@ -200,6 +200,18 @@ function drawMinimap() {
     return pts[idx];
   };
 
+  // Illuminated checkpoint gates on minimap
+  if (engine.track.checkpoints) {
+    for (const cp of engine.track.checkpoints) {
+      const idx = Math.min(pts.length - 1, Math.floor(cp.frac * pts.length));
+      const p = pts[idx];
+      ctx.fillStyle = cp.color;
+      ctx.beginPath();
+      ctx.arc(cx + p.x * sx, cy + p.y * sy, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
   // Rival blips
   ctx.fillStyle = 'rgba(255, 110, 110, 0.85)';
   for (const r of engine.rivals) {

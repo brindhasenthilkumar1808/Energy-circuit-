@@ -4,25 +4,28 @@ export const GAME_CONFIG = {
   totalLaps: 3,
   segmentLength: 200,
   rumbleLength: 3,
-  roadWidth: 2050,
-  lanes: 4,
-  fieldOfView: 104,
-  cameraHeight: 1080,
+  roadWidth: 2380,
+  lanes: 5,
+  fieldOfView: 106,
+  cameraHeight: 1160,
   cameraDepth: 0, // computed from FOV in engine/renderer
-  drawDistance: 210,
-  fogDensity: 3.2,
+  drawDistance: 225,
+  fogDensity: 2.9,
   fixedDt: 1 / 60,
-  maxSpeed: 14800, // internal world units/sec (~860 km/h)
-  boostBonusSpeed: 4600, // overdrive surge (+270 km/h)
-  conduitBonusSpeed: 2150, // continuous high-voltage route speed gain
-  maxDisplayKmh: 1180,
+  maxSpeed: 15200, // internal world units/sec (~890 km/h)
+  boostBonusSpeed: 4800, // overdrive surge (+280 km/h)
+  conduitBonusSpeed: 2300, // continuous high-voltage route speed gain
+  maxDisplayKmh: 1220,
   speedToKmh: 0.0585,
   arcBoostMin: 30, // minimum % charge to ignite boost
   arcDrainPerSec: 36,
   arcChargeConduit: 34, // per sec while locked in energy route
   arcChargeCenterChute: 46, // per sec in narrow plasma chute
+  arcChargeBranchAmber: 42, // high-risk branching deck charge rate
+  arcChargeBranchCyan: 24, // express branching deck charge rate
   arcChargeDraft: 18, // per sec while slipstreaming rival
-  arcChargePassive: 3.2, // subtle trickle so player always recovers
+  arcChargePassive: 3.0, // subtle trickle so player always recovers
+  checkpointArcBonus: 12, // bonus ARC surge on illuminated checkpoint pass
 };
 
 GAME_CONFIG.cameraDepth = 1 / Math.tan(((GAME_CONFIG.fieldOfView / 2) * Math.PI) / 180);
@@ -36,14 +39,20 @@ export const PALETTE = {
   mountainFar: '#0f1c2b',
   mountainMid: '#162739',
   citySilhouette: '#0b1420',
-  roadLight: '#1c2431',
-  roadDark: '#161d28',
-  rumbleLight: '#d8e2ee',
-  rumbleDark: '#2a3545',
-  laneLight: 'rgba(205, 224, 245, 0.34)',
-  laneDark: 'transparent',
-  groundLight: '#0c131d',
-  groundDark: '#0a1018',
+  industrialSteel: '#1b2636',
+  industrialConcrete: '#263142',
+  chasmMist: '#0d1a29',
+  roadLight: '#1d2635',
+  roadDark: '#141b27',
+  roadSheen: 'rgba(42, 232, 255, 0.09)',
+  rumbleLight: '#dce6f2',
+  rumbleDark: '#263242',
+  neonRailLeft: '#ffae2b',
+  neonRailRight: '#2ae8ff',
+  laneLight: 'rgba(182, 224, 255, 0.42)',
+  laneDark: 'rgba(42, 232, 255, 0.08)',
+  groundLight: '#0b121c',
+  groundDark: '#080e16',
   amber: '#ffae2b',
   amberHot: '#ffe07d',
   cyan: '#2ae8ff',
@@ -136,12 +145,38 @@ export const ENERGY_ROUTE_TYPES = {
   CENTER_CHUTE: {
     id: 'CENTER_CHUTE',
     label: 'PLASMA CHUTE',
-    xMin: -0.26,
-    xMax: 0.26,
+    xMin: -0.24,
+    xMax: 0.24,
     color: '#2ae8ff',
     coreColor: '#e4fdff',
     hazardSide: 0, // flanked by dual narrow arc pylons!
     chargeRate: GAME_CONFIG.arcChargeCenterChute,
     speedBonus: GAME_CONFIG.conduitBonusSpeed * 1.35,
+  },
+  // Branching Dual-Deck Highway Split: choose Left (Amber Overcharge) or Right (Cyan Express)!
+  DUAL_BRANCH: {
+    id: 'DUAL_BRANCH',
+    label: 'BRANCHING ROUTE',
+    isBranch: true,
+    hazardSide: 0, // physical crimson median divider down the center
+    medianHalfWidth: 0.14,
+    left: {
+      label: 'OVERCHARGE BRANCH',
+      xMin: -0.96,
+      xMax: -0.18,
+      color: '#ffae2b',
+      coreColor: '#fff0b3',
+      chargeRate: GAME_CONFIG.arcChargeBranchAmber,
+      speedBonus: GAME_CONFIG.conduitBonusSpeed * 1.18,
+    },
+    right: {
+      label: 'EXPRESS BRANCH',
+      xMin: 0.18,
+      xMax: 0.96,
+      color: '#2ae8ff',
+      coreColor: '#d9fbff',
+      chargeRate: GAME_CONFIG.arcChargeBranchCyan,
+      speedBonus: GAME_CONFIG.conduitBonusSpeed * 0.92,
+    },
   },
 };

@@ -21,6 +21,12 @@ export class RaceEngine {
     this.position = 0;
     this.playerZ = GAME_CONFIG.cameraHeight * GAME_CONFIG.cameraDepth;
     this.playerX = 0;
+    this.lateralVel = 0;
+    this.screenOffsetX = 0;
+    this.wheelPhase = 0;
+    this.chassisPitch = 0;
+    this.braking = false;
+    this.accelerating = false;
     this.speed = 0;
     this.steerAngle = 0;
     this.drifting = false;
@@ -40,6 +46,9 @@ export class RaceEngine {
     this.shockTimer = 0;
     this.shake = 0;
     this.drafting = false;
+    this.checkpointFlash = 0;
+    this.checkpointFlashColor = '#2ae8ff';
+    this.lastCheckpointId = 0;
 
     // Telemetry / Stats
     this.lap = 1;
@@ -54,6 +63,8 @@ export class RaceEngine {
 
     // FX
     this.particles = [];
+    this.exhaustRings = [];
+    this.ringSpawnTimer = 0;
     this.rivals = [];
     this.input = { left: false, right: false, up: false, down: false, drift: false, boost: false };
 
@@ -91,6 +102,12 @@ export class RaceEngine {
     this.bestLapTime = Infinity;
     this.position = 0;
     this.playerX = 0;
+    this.lateralVel = 0;
+    this.screenOffsetX = 0;
+    this.wheelPhase = 0;
+    this.chassisPitch = 0;
+    this.braking = false;
+    this.accelerating = false;
     this.speed = 0;
     this.steerAngle = 0;
     this.arc = 35;
@@ -104,6 +121,8 @@ export class RaceEngine {
     this.padBoostTimer = 0;
     this.shockTimer = 0;
     this.shake = 0;
+    this.checkpointFlash = 0;
+    this.lastCheckpointId = 0;
     this.lap = 1;
     this.totalDistance = 0;
     this.maxSpeedKmh = 0;
@@ -111,6 +130,8 @@ export class RaceEngine {
     this.shockCount = 0;
     this.callout = null;
     this.particles = [];
+    this.exhaustRings = [];
+    this.ringSpawnTimer = 0;
     this.standings = [];
     this.spawnRivals();
     this.triggerCallout('GRID LOCKED', 'amber', 1.4);
@@ -159,13 +180,18 @@ export class RaceEngine {
     this.time += dt;
     if (this.mode === 'paused') return;
 
-    // Update particles always for smooth decay
+    // Update particles & expanding acceleration exhaust rings
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       p.life -= dt;
       if (p.life <= 0) this.particles.splice(i, 1);
+    }
+    for (let i = this.exhaustRings.length - 1; i >= 0; i--) {
+      const ring = this.exhaustRings[i];
+      ring.age += dt;
+      if (ring.age >= ring.maxAge) this.exhaustRings.splice(i, 1);
     }
 
     if (this.callout) {
@@ -183,6 +209,11 @@ export class RaceEngine {
       const targetX = seg.route ? (seg.route.xMin + seg.route.xMax) * 0.5 : Math.sin(this.time * 0.5) * 0.3;
       this.playerX += (targetX - this.playerX) * dt * 2.2;
       this.steerAngle = (targetX - this.playerX) * 1.4 - seg.curve * 0.14;
+      this.wheelPhase += this.speed * dt * 0.0048;
+      this.accelerating = true;
+      this.braking = false;
+      this.chassisPitch = 0.28;
+      this.screenOffsetX = this.steerAngle * 24;
       this.inConduit = Boolean(seg.route);
       this.activeRoute = seg.route;
       this.updateRivals(dt, true);
@@ -222,29 +253,46 @@ export class RaceEngine {
     this.lastSection = playerSeg.section;
     const craft = this.craft;
 
-    // 1. Steering & Drift Carve Physics
+    // 1. Responsive Steering, Lateral Bite & Weight Transfer Physics
     const speedRatio = this.speed / GAME_CONFIG.maxSpeed;
     this.drifting = this.input.drift && this.speed > 3200;
     const steerInput = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
     const grip = craft.handlingMult * (this.drifting ? 1.48 : 1.0);
-    const steerSpeed = (1.55 + speedRatio * 0.6) * grip;
-    this.playerX += steerInput * steerSpeed * dt;
+    const targetLatVel = steerInput * (1.82 + speedRatio * 0.58) * grip;
+    // Instant counter-steer snap when reversing direction!
+    const reversingSteer = steerInput !== 0 && Math.sign(steerInput) !== Math.sign(this.lateralVel);
+    const latResponse = steerInput === 0 ? 15.5 : reversingSteer ? 20.0 : 12.5;
+    this.lateralVel += (targetLatVel - this.lateralVel) * Math.min(1, dt * latResponse);
+    this.playerX += this.lateralVel * dt;
 
     // Centrifugal curve pull (drifting lets you hold inner energy lines tight!)
-    const driftResist = this.drifting ? 0.56 : 1.0;
-    this.playerX -= playerSeg.curve * 0.0029 * speedRatio * GAME_CONFIG.segmentLength * dt * driftResist;
+    const driftResist = this.drifting ? 0.52 : 1.0;
+    this.playerX -= playerSeg.curve * 0.0028 * speedRatio * GAME_CONFIG.segmentLength * dt * driftResist;
 
-    // Visual craft bank angle
-    const targetSteer = steerInput * (this.drifting ? 1.35 : 0.95);
-    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 11);
+    // Visual craft bank angle & agile horizontal screen throw
+    const targetSteer = Math.max(-1.35, Math.min(1.35, this.lateralVel * (this.drifting ? 0.72 : 0.54)));
+    this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 14);
+    const targetOffset = this.steerAngle * 34;
+    this.screenOffsetX += (targetOffset - this.screenOffsetX) * Math.min(1, dt * 10);
 
-    // 2. Energy Route Detection (Core Risk-Reward Loop)
+    // Wheel spin phase tied directly to velocity
+    this.wheelPhase += this.speed * dt * 0.0052;
+
+    // 2. Energy Route & Branching Dual-Deck Detection (Core Risk-Reward Loop)
     const wasInConduit = this.inConduit;
     this.inConduit = false;
     this.activeRoute = null;
     if (playerSeg.route) {
       const rt = playerSeg.route;
-      if (this.playerX >= rt.xMin && this.playerX <= rt.xMax) {
+      if (rt.isBranch) {
+        if (this.playerX >= rt.left.xMin && this.playerX <= rt.left.xMax) {
+          this.inConduit = true;
+          this.activeRoute = { ...rt.left, hazardSide: -1 };
+        } else if (this.playerX >= rt.right.xMin && this.playerX <= rt.right.xMax) {
+          this.inConduit = true;
+          this.activeRoute = { ...rt.right, hazardSide: 1 };
+        }
+      } else if (this.playerX >= rt.xMin && this.playerX <= rt.xMax) {
         this.inConduit = true;
         this.activeRoute = rt;
       }
@@ -257,11 +305,8 @@ export class RaceEngine {
       this.peakChain = Math.max(this.peakChain, this.chain);
       this.arc = Math.min(100, this.arc + this.activeRoute.chargeRate * craft.chargeMult * dt);
       if (!wasInConduit) {
-        this.triggerCallout(
-          this.activeRoute.id === 'CENTER_CHUTE' ? 'PLASMA CHUTE LOCK' : 'CONDUIT LOCK',
-          this.activeRoute.id === 'CENTER_CHUTE' ? 'cyan' : 'amber',
-          0.95
-        );
+        const tone = this.activeRoute.color === '#2ae8ff' ? 'cyan' : 'amber';
+        this.triggerCallout(this.activeRoute.label || 'CONDUIT LOCK', tone, 0.95);
       }
       if (Math.random() < 0.45) {
         this.spawnBurst(
@@ -273,10 +318,25 @@ export class RaceEngine {
         );
       }
     } else {
-      // Gentle decay of streak if off energy routes for a bit
       this.conduitStreakTime = Math.max(0, this.conduitStreakTime - dt * 0.5);
       this.chain = Math.max(1.0, 1.0 + Math.floor(this.conduitStreakTime / 0.8) * 0.25);
       this.arc = Math.min(100, this.arc + GAME_CONFIG.arcChargePassive * dt);
+    }
+
+    // Illuminated Checkpoint Trigger
+    if (this.checkpointFlash > 0) this.checkpointFlash = Math.max(0, this.checkpointFlash - dt * 2.4);
+    if (playerSeg.checkpoint && playerSeg.checkpoint.id !== this.lastCheckpointId) {
+      this.lastCheckpointId = playerSeg.checkpoint.id;
+      this.checkpointFlash = 1.0;
+      this.checkpointFlashColor = playerSeg.checkpoint.color;
+      this.arc = Math.min(100, this.arc + GAME_CONFIG.checkpointArcBonus);
+      this.sound.playCheckpoint();
+      this.triggerCallout(
+        `${playerSeg.checkpoint.label}  +${GAME_CONFIG.checkpointArcBonus}% ARC`,
+        playerSeg.checkpoint.color === '#2ae8ff' ? 'cyan' : 'amber',
+        1.15
+      );
+      this.spawnBurst(viewportW * 0.5, viewportH * 0.4, playerSeg.checkpoint.color, 16, 360);
     }
 
     // 3. Boost Pad Trigger
@@ -331,12 +391,50 @@ export class RaceEngine {
       (this.drafting ? 1200 : 0);
 
     const accel = (5900 * craft.accelMult) + (this.boosting ? 7600 : 0) + (this.padBoostTimer > 0 ? 5200 : 0);
-    if (this.input.up || this.boosting || this.padBoostTimer > 0) {
+    this.accelerating = this.input.up || this.boosting || this.padBoostTimer > 0;
+    this.braking = !this.accelerating && this.input.down && this.speed > 400;
+
+    if (this.accelerating) {
       this.speed += accel * dt;
     } else if (this.input.down) {
       this.speed -= 12500 * dt;
     } else {
       this.speed -= 3400 * dt;
+    }
+
+    // Chassis squat/dive pitch feedback
+    const targetPitch = this.boosting
+      ? 1.0
+      : this.padBoostTimer > 0
+      ? 0.85
+      : this.accelerating
+      ? 0.42
+      : this.braking
+      ? -0.65
+      : 0;
+    this.chassisPitch += (targetPitch - this.chassisPitch) * Math.min(1, dt * 9);
+
+    // Emit distinctive expanding acceleration rings & rear-tire drift sparks!
+    this.ringSpawnTimer -= dt;
+    const boostActive = this.boosting || this.padBoostTimer > 0;
+    if ((boostActive || (this.accelerating && this.speed > 5500)) && this.ringSpawnTimer <= 0) {
+      this.ringSpawnTimer = boostActive ? 0.07 : 0.16;
+      this.exhaustRings.push({
+        age: 0,
+        maxAge: boostActive ? 0.34 : 0.24,
+        color: boostActive ? '#2ae8ff' : this.inConduit ? '#ffae2b' : this.craft.exhaust,
+        strong: boostActive,
+      });
+    }
+    if (this.drifting && Math.abs(this.steerAngle) > 0.22 && Math.random() < 0.85) {
+      const wheelSide = this.steerAngle > 0 ? -1 : 1;
+      this.spawnBurst(
+        viewportW * 0.5 + this.screenOffsetX + wheelSide * 74,
+        viewportH * 0.875,
+        this.inConduit ? '#ffe07d' : '#ff982b',
+        1,
+        180
+      );
     }
 
     // Clamp smoothly to current dynamic ceiling
@@ -359,12 +457,13 @@ export class RaceEngine {
       }
     }
 
-    // Center Chute flanking arc pylons
+    // Center Chute flanking arc pylons & Branch median barrier pylons
     if (playerSeg.sprites.length > 0 && this.shockTimer <= 0) {
       for (const sp of playerSeg.sprites) {
-        if (sp.hazard && Math.abs(this.playerX - sp.offset) < 0.1) {
+        const hitRadius = sp.halfHit || 0.1;
+        if (sp.hazard && Math.abs(this.playerX - sp.offset) < hitRadius) {
           this.applyShock(1.0, viewportW, viewportH);
-          this.playerX += (this.playerX < sp.offset ? -1 : 1) * 0.16;
+          this.playerX += (this.playerX < sp.offset ? -1 : 1) * (hitRadius + 0.08);
           break;
         }
       }
@@ -385,6 +484,7 @@ export class RaceEngine {
     if (kmh > this.maxSpeedKmh) this.maxSpeedKmh = kmh;
 
     if (this.position < prevPos) {
+      this.lastCheckpointId = 0;
       const lapDuration = this.raceTime - this.lapStartTime;
       if (lapDuration > 8) {
         this.bestLapTime = Math.min(this.bestLapTime, lapDuration);
@@ -441,8 +541,11 @@ export class RaceEngine {
       const rSeg = findSegment(this.track, r.z);
       if (r.aiTimer <= 0) {
         r.aiTimer = 0.6 + Math.random() * 1.1;
-        // Bold rivals sometimes risk energy routes!
-        if (rSeg.route && Math.random() < r.skill * 0.65) {
+        // Bold rivals choose a left or right deck on branching splits, or risk energy routes!
+        if (rSeg.route && rSeg.route.isBranch) {
+          r.targetOffset = Math.random() < r.skill * 0.6 ? -0.56 : 0.56;
+          r.boosting = Math.random() < 0.4;
+        } else if (rSeg.route && Math.random() < r.skill * 0.65) {
           r.targetOffset = (rSeg.route.xMin + rSeg.route.xMax) * 0.5;
           r.boosting = Math.random() < 0.35;
         } else {
