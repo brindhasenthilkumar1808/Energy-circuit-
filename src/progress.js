@@ -32,6 +32,7 @@ function defaultState() {
     bestTimes: {}, // { [trackId]: number }
     bestScores: {}, // { [trackId]: number }
     unlockedCrafts: ['phantom'],
+    equipped: { livery: 'stock', chamber: 'dual_tube', trail: 'cyan_arc' },
     achievements: [],
     totalRaces: 0,
     totalWins: 0,
@@ -71,6 +72,19 @@ export class ProgressStore {
 
   isCraftUnlocked(craftId) {
     return this.data.unlockedCrafts.includes(craftId);
+  }
+
+  isCosmeticUnlocked(reqAch) {
+    if (!reqAch) return true;
+    return this.data.achievements.includes(reqAch);
+  }
+
+  equipCosmetic(slot, value) {
+    if (!this.data.equipped) {
+      this.data.equipped = { livery: 'stock', chamber: 'dual_tube', trail: 'cyan_arc' };
+    }
+    this.data.equipped[slot] = value;
+    safeWrite(this.data);
   }
 
   getCompletedChampionshipCount() {

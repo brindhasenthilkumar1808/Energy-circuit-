@@ -2,7 +2,7 @@
 // Features: 5 luminous lanes, dual-branch energy decks, illuminated checkpoints,
 // industrial megastructures, wet deck reflections & multi-layer depth haze.
 
-import { GAME_CONFIG, PALETTE } from './constants.js';
+import { GAME_CONFIG, PALETTE, COSMETIC_LIVERIES, COSMETIC_TRAILS } from './constants.js';
 import { findSegment } from './track.js';
 
 function projectPoint(p, cameraX, cameraY, cameraZ, cameraDepth, width, height, roadWidth) {
@@ -264,11 +264,22 @@ export class RaceRenderer {
       this.drawConduitTether(ctx, pScreenX, pScreenY - 12, state.activeRoute, state.time, width);
     }
 
+    // Apply Phase 23 Cosmetic Livery / Chamber / Trail overrides!
+    const cos = state.cosmetics || { livery: 'stock', chamber: 'dual_tube', trail: 'cyan_arc' };
+    const liv = COSMETIC_LIVERIES.find((l) => l.id === cos.livery);
+    const trail = COSMETIC_TRAILS.find((t) => t.id === cos.trail);
+    const liveryPrimary = liv && liv.override ? liv.override.primary : state.craft.primary;
+    const liverySecondary = liv && liv.override ? liv.override.secondary : state.craft.secondary;
+    const liveryAccent = liv && liv.override ? liv.override.accent : state.craft.accent;
+    const trailColor = trail ? trail.color : state.craft.exhaust;
+
     this.drawPlayerVehicle(ctx, pScreenX, pScreenY, pWidth, {
-      primary: state.craft.primary,
-      secondary: state.craft.secondary,
-      accent: state.craft.accent,
-      exhaust: state.boosting ? PALETTE.cyanHot : state.craft.exhaust,
+      primary: liveryPrimary,
+      secondary: liverySecondary,
+      accent: liveryAccent,
+      exhaust: state.boosting ? trailColor : state.craft.exhaust,
+      trailColor,
+      chamberStyle: cos.chamber || 'dual_tube',
       steer: state.steerAngle,
       wheelPhase: state.wheelPhase || 0,
       arc: state.arc || 0,
@@ -1082,7 +1093,7 @@ export class RaceRenderer {
     if (opts.boosting || (opts.accelerating && opts.speedRatio > 0.65)) {
       ctx.save();
       const trailLen = opts.boosting ? h * 1.45 : h * 0.68;
-      const trailCol = opts.boosting ? PALETTE.cyan : opts.inConduit ? PALETTE.amber : opts.secondary;
+      const trailCol = opts.trailColor || (opts.boosting ? PALETTE.cyan : opts.inConduit ? PALETTE.amber : opts.secondary);
       for (const sx of [-0.46, 0.46]) {
         const g = ctx.createLinearGradient(w * sx, h * 0.04, w * sx, h * 0.04 + trailLen);
         g.addColorStop(0, trailCol);
@@ -1249,16 +1260,29 @@ export class RaceRenderer {
       ctx.fill();
       ctx.stroke();
 
-      // Glowing live plasma fill rising with state.arc (0..100%)
+      // Glowing live plasma fill rising with state.arc (0..100%) — styled by chamberStyle!
+      const chamberCol =
+        opts.chamberStyle === 'hex_core'
+          ? '#ffe066'
+          : opts.chamberStyle === 'plasma_rail'
+          ? '#ff5ea8'
+          : energyCol;
       const fillH = Math.max(tubeH * 0.12, tubeH * arcNorm);
       const fillY = topY + tubeH - fillH;
       ctx.save();
-      ctx.shadowColor = energyCol;
+      ctx.shadowColor = chamberCol;
       ctx.shadowBlur = opts.boosting || opts.inConduit ? 18 : 10;
-      ctx.fillStyle = energyCol;
-      ctx.beginPath();
-      ctx.roundRect(cxTube - tubeW * 0.36, fillY + 1, tubeW * 0.72, fillH - 2, 2);
-      ctx.fill();
+      ctx.fillStyle = chamberCol;
+      if (opts.chamberStyle === 'hex_core') {
+        // Hexagonal reactor cells stacked vertically
+        ctx.beginPath();
+        ctx.roundRect(cxTube - tubeW * 0.42, fillY + 1, tubeW * 0.84, fillH - 2, 1);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.roundRect(cxTube - tubeW * 0.36, fillY + 1, tubeW * 0.72, fillH - 2, 2);
+        ctx.fill();
+      }
 
       // Hot inner plasma core pulse
       ctx.fillStyle = '#ffffff';

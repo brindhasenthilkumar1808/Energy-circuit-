@@ -8,6 +8,7 @@ export class RaceEngine {
     this.sound = sound;
     this.track = buildHeliosLoop();
     this.craft = CRAFT_PRESETS[0];
+    this.cosmetics = { livery: 'stock', chamber: 'dual_tube', trail: 'cyan_arc' };
 
     this.mode = 'attract'; // 'attract' | 'countdown' | 'racing' | 'paused' | 'finished'
     this.time = 0;
@@ -99,6 +100,10 @@ export class RaceEngine {
   setCraft(craftId) {
     const found = CRAFT_PRESETS.find((c) => c.id === craftId);
     if (found) this.craft = found;
+  }
+
+  setCosmetics(cos) {
+    this.cosmetics = { ...this.cosmetics, ...cos };
   }
 
   setTrack(trackObj) {

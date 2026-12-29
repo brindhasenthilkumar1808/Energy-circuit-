@@ -169,6 +169,26 @@ export const CRAFT_PRESETS = [
   },
 ];
 
+// Phase 23: Achievement-Unlocked Cosmetic Vehicle Customization
+export const COSMETIC_LIVERIES = [
+  { id: 'stock', label: 'FACTORY', reqAch: null, override: null },
+  { id: 'gold', label: 'SOLAR APEX', reqAch: 'first_finish', override: { primary: '#ffd25a', secondary: '#18212e', accent: '#ff7b00' } },
+  { id: 'crimson', label: 'REDLINE', reqAch: 'super_daredevil', override: { primary: '#ff3855', secondary: '#eef5fc', accent: '#121018' } },
+  { id: 'hyper', label: 'VOID CHROME', reqAch: 'champion', override: { primary: '#b388ff', secondary: '#2ae8ff', accent: '#120d22' } },
+];
+
+export const COSMETIC_CHAMBERS = [
+  { id: 'dual_tube', label: 'DUAL GLASS', reqAch: null },
+  { id: 'hex_core', label: 'HEX REACTOR', reqAch: 'cell_hoarder' },
+  { id: 'plasma_rail', label: 'ARC COIL', reqAch: 'chain_master' },
+];
+
+export const COSMETIC_TRAILS = [
+  { id: 'cyan_arc', label: 'ION CYAN', reqAch: null, color: '#2ae8ff' },
+  { id: 'solar_gold', label: 'SOLAR GOLD', reqAch: 'first_finish', color: '#ffae2b' },
+  { id: 'neon_prism', label: 'NOVA PRISM', reqAch: 'speed_demon', color: '#ff4298' },
+];
+
 // Phase 16: Adaptive AI Rival Archetypes & Distinct Racing Liveries
 export const RIVAL_SPECS = [
   { name: 'VALKYRIE', primary: '#e8eef5', secondary: '#ff4f5e', accent: '#1e2736', exhaust: '#ff7d57', skill: 0.96, archetype: 'APEX_HUNTER', aggression: 0.92, laneAgility: 3.1 },
