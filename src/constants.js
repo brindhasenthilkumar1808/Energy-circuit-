@@ -169,13 +169,13 @@ export const CRAFT_PRESETS = [
   },
 ];
 
-// AI Rival Liveries
+// Phase 16: Adaptive AI Rival Archetypes & Distinct Racing Liveries
 export const RIVAL_SPECS = [
-  { name: 'VALKYRIE', primary: '#e8eef5', secondary: '#ff4f5e', accent: '#1e2736', exhaust: '#ff7d57', skill: 0.96 },
-  { name: 'KESTREL', primary: '#f5b833', secondary: '#1c2330', accent: '#2ae8ff', exhaust: '#ffd45e', skill: 0.92 },
-  { name: 'VOLT-9', primary: '#2dd4bf', secondary: '#e2e8f0', accent: '#0f172a', exhaust: '#5eead4', skill: 0.89 },
-  { name: 'APEX-7', primary: '#f8fafc', secondary: '#ff8a1f', accent: '#273447', exhaust: '#ffb35c', skill: 0.85 },
-  { name: 'TORQUE', primary: '#94a3b8', secondary: '#38bdf8', accent: '#0c1522', exhaust: '#38bdf8', skill: 0.82 },
+  { name: 'VALKYRIE', primary: '#e8eef5', secondary: '#ff4f5e', accent: '#1e2736', exhaust: '#ff7d57', skill: 0.96, archetype: 'APEX_HUNTER', aggression: 0.92, laneAgility: 3.1 },
+  { name: 'KESTREL', primary: '#f5b833', secondary: '#1c2330', accent: '#2ae8ff', exhaust: '#ffd45e', skill: 0.92, archetype: 'WEAVER', aggression: 0.8, laneAgility: 3.8 },
+  { name: 'VOLT-9', primary: '#2dd4bf', secondary: '#e2e8f0', accent: '#0f172a', exhaust: '#5eead4', skill: 0.89, archetype: 'BLOCKER', aggression: 0.86, laneAgility: 2.9 },
+  { name: 'APEX-7', primary: '#f8fafc', secondary: '#ff8a1f', accent: '#273447', exhaust: '#ffb35c', skill: 0.86, archetype: 'SLIPSTREAM', aggression: 0.74, laneAgility: 2.6 },
+  { name: 'TORQUE', primary: '#94a3b8', secondary: '#38bdf8', accent: '#0c1522', exhaust: '#38bdf8', skill: 0.82, archetype: 'TANK', aggression: 0.68, laneAgility: 2.2 },
 ];
 
 // Energy route definitions attached to track segments

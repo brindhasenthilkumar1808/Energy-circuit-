@@ -859,46 +859,119 @@ export class RaceEngine {
   }
 
   updateRivals(dt, isAttract) {
+    const trackLen = this.track.totalLength;
+    const segLen = this.track.segmentLength;
+    const segs = this.track.segments;
+    // Escalating aggression across laps (friendly on Training, fierce on Breaker Finale!)
+    const trackDifficulty = this.track.isTraining ? 0.76 : this.track.isFinale ? 1.12 : 1.0;
+    const lapAggression = 1.0 + (this.lap - 1) * 0.1;
+
     for (const r of this.rivals) {
       r.aiTimer -= dt;
       const rSeg = findSegment(this.track, r.z);
-      if (r.aiTimer <= 0) {
-        r.aiTimer = 0.6 + Math.random() * 1.1;
-        // Bold rivals choose a left or right deck on branching splits, or risk energy routes!
-        if (rSeg.route && rSeg.route.isBranch) {
-          r.targetOffset = Math.random() < r.skill * 0.6 ? -0.56 : 0.56;
-          r.boosting = Math.random() < 0.4;
-        } else if (rSeg.route && Math.random() < r.skill * 0.65) {
-          r.targetOffset = (rSeg.route.xMin + rSeg.route.xMax) * 0.5;
-          r.boosting = Math.random() < 0.35;
-        } else {
-          r.targetOffset = (Math.random() - 0.5) * 1.15;
-          r.boosting = false;
+      const edgeLimit = (rSeg.widthScale || 1.0) * 0.82;
+
+      // 1. Look-Ahead Hazard, Overheat, Collapse & Rival Collision Avoidance (+2..+7 segments)
+      let avoidOffset = null;
+      for (let look = 2; look <= 7; look++) {
+        const ahead = segs[(rSeg.index + look) % segs.length];
+        // Dodge open/warning collapsing deck gaps
+        if (ahead.collapsing && (ahead.collapsing.collapsed || ahead.collapsing.warning)) {
+          if (r.offset >= ahead.collapsing.xMin - 0.1 && r.offset <= ahead.collapsing.xMax + 0.1) {
+            avoidOffset = ahead.collapsing.xMax < 0.45 ? 0.62 : -0.62;
+            break;
+          }
+        }
+        // Dodge overheating molten panels
+        if (ahead.overheat && r.offset >= ahead.overheat.xMin - 0.08 && r.offset <= ahead.overheat.xMax + 0.08) {
+          avoidOffset = ahead.overheat.xMax < 0.3 ? 0.58 : -0.58;
+          break;
+        }
+        // Dodge physical hazards ahead
+        if (ahead.sprites && ahead.sprites.length > 0) {
+          for (const sp of ahead.sprites) {
+            if (!sp.hazard || sp.type === 'plasma_post') continue;
+            const hitR = (sp.halfHit || 0.14) + 0.14;
+            if (Math.abs(r.offset - sp.offset) < hitR) {
+              avoidOffset = sp.offset >= 0 ? Math.max(-edgeLimit, sp.offset - 0.48) : Math.min(edgeLimit, sp.offset + 0.48);
+              break;
+            }
+          }
+        }
+        if (avoidOffset !== null) break;
+      }
+
+      // Rival-vs-rival side spacing avoidance
+      if (avoidOffset === null) {
+        for (const other of this.rivals) {
+          if (other === r) continue;
+          const dz = ((other.z - r.z + trackLen) % trackLen);
+          if (dz > 0 && dz < segLen * 4 && Math.abs(other.offset - r.offset) < 0.24) {
+            avoidOffset = other.offset >= 0 ? -0.46 : 0.46;
+            break;
+          }
         }
       }
+
+      // 2. Archetype-Driven Lane Strategy & Adaptive Aggression
+      if (avoidOffset !== null) {
+        r.targetOffset = Math.max(-edgeLimit, Math.min(edgeLimit, avoidOffset));
+      } else if (r.aiTimer <= 0) {
+        const paceWindow = Math.max(0.32, 0.95 - (r.aggression || 0.75) * 0.35);
+        r.aiTimer = paceWindow + Math.random() * 0.65;
+
+        const dzToPlayer = ((r.z - (this.position + this.playerZ) + trackLen * 1.5) % trackLen) - trackLen * 0.5;
+        if (!isAttract && r.archetype === 'BLOCKER' && dzToPlayer > 350 && dzToPlayer < 2600 && !this.track.isTraining) {
+          // Defensively mirror player's lane ahead to force a daring overtake!
+          r.targetOffset = Math.max(-edgeLimit, Math.min(edgeLimit, this.playerX));
+          r.boosting = Math.random() < 0.35 * lapAggression;
+        } else if (rSeg.route && rSeg.route.isBranch) {
+          const preferAmber = r.archetype === 'APEX_HUNTER' ? 0.8 : 0.5;
+          r.targetOffset = Math.random() < preferAmber ? -0.56 : 0.56;
+          r.boosting = Math.random() < 0.45 * lapAggression;
+        } else if (rSeg.route && r.archetype === 'APEX_HUNTER') {
+          r.targetOffset = (rSeg.route.xMin + rSeg.route.xMax) * 0.5;
+          r.boosting = Math.random() < 0.5 * lapAggression;
+        } else if (r.archetype === 'WEAVER') {
+          const lanes = [-0.62, -0.22, 0.22, 0.62];
+          r.targetOffset = lanes[Math.floor(Math.random() * lanes.length)];
+          r.boosting = Math.random() < 0.28 * lapAggression;
+        } else if (r.archetype === 'SLIPSTREAM') {
+          r.targetOffset = (Math.random() - 0.5) * 0.45;
+          r.boosting = this.lap >= 2 && Math.random() < 0.42 * lapAggression;
+        } else {
+          r.targetOffset = (Math.random() - 0.5) * 0.95;
+          r.boosting = Math.random() < 0.22 * lapAggression;
+        }
+      }
+
       const prevOffset = r.offset;
-      r.offset += (r.targetOffset - r.offset) * Math.min(1, dt * 2.2);
+      const agility = r.laneAgility || 2.4;
+      r.offset += (r.targetOffset - r.offset) * Math.min(1, dt * agility);
+      r.offset = Math.max(-edgeLimit, Math.min(edgeLimit, r.offset));
       r.steerVisual = Math.max(-1, Math.min(1, (r.offset - prevOffset) * 28));
 
       const rubberBand = isAttract
         ? 0
-        : Math.max(-1200, Math.min(1400, (this.totalDistance - r.totalDistance) * 0.03));
+        : Math.max(-1400, Math.min(1750, (this.totalDistance - r.totalDistance) * 0.036));
       const targetSpd =
-        GAME_CONFIG.maxSpeed * (0.76 + r.skill * 0.21) +
-        (r.boosting ? 1800 : 0) +
+        GAME_CONFIG.maxSpeed *
+          (0.75 + r.skill * 0.22) *
+          trackDifficulty *
+          (1 + (this.lap - 1) * 0.035) +
+        (r.boosting ? 2000 * (r.aggression || 0.8) : 0) +
         rubberBand;
-      r.speed += (targetSpd - r.speed) * Math.min(1, dt * 2.5);
+      r.speed += (targetSpd - r.speed) * Math.min(1, dt * 2.7);
 
       const d = r.speed * dt;
-      r.z = (r.z + d) % this.track.totalLength;
+      r.z = (r.z + d) % trackLen;
       r.totalDistance += d;
 
       // Momentum-exchange collision impulse between player & rival
       if (!isAttract && this.mode === 'racing') {
         const dz = Math.abs(
-          ((r.z - (this.position + this.playerZ) + this.track.totalLength * 1.5) %
-            this.track.totalLength) -
-            this.track.totalLength * 0.5
+          ((r.z - (this.position + this.playerZ) + trackLen * 1.5) % trackLen) -
+            trackLen * 0.5
         );
         if (dz < 220 && Math.abs(r.offset - this.playerX) < 0.24) {
           const push = Math.sign(this.playerX - r.offset) || 1;
