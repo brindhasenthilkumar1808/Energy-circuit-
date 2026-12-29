@@ -44,11 +44,22 @@
           <span id="hud-score-label" class="label">SCORE</span>
           <span id="hud-score" class="mono-num">0</span>
         </div>
+        <div class="divider-v"></div>
+        <div class="time-block">
+          <span class="label">DIST</span>
+          <span id="hud-dist" class="mono-num">0.0 KM</span>
+        </div>
+        <div class="divider-v"></div>
+        <div class="time-block">
+          <span class="label">CELLS</span>
+          <span id="hud-obj" class="mono-num">0/15</span>
+        </div>
       </div>
 
-      <!-- Top Center: Live Event Banner, Sector Name & Chain Achievement Toast -->
+      <!-- Top Center: Live Event Banner, Sector Name, Collision Warning & Chain Achievement Toast -->
       <div class="hud-top-center">
         <div id="hud-section" class="section-pill">HELIOS STRAIGHT</div>
+        <div id="collision-warning" class="collision-warning hidden">▲ HAZARD AHEAD</div>
         <div id="hud-callout" class="callout-banner hidden">CONDUIT LOCK</div>
         <div id="achievement-toast" class="achievement-toast hidden">
           <span id="ach-title" class="ach-title">CHAIN x3 UNLOCKED</span>
@@ -103,8 +114,8 @@
           </div>
           <div class="arc-hint">
             <span id="hud-conduit-state" class="state-chip">OFF ROUTE</span>
-            <span class="key-chip">SPACE · BOOST</span>
-            <span class="key-chip">SHIFT · DRIFT</span>
+            <span id="hud-boost-ready" class="boost-ready-chip">READY</span>
+            <span class="key-chip">SPACE · BURST</span>
           </div>
         </div>
       </div>

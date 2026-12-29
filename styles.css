@@ -178,6 +178,48 @@ body {
   clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
 }
 
+.collision-warning {
+  padding: 5px 18px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: 0.16em;
+  color: #fff;
+  background: rgba(255, 56, 85, 0.9);
+  border: 1px solid #ffd1d9;
+  box-shadow: 0 0 22px rgba(255, 56, 85, 0.72);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+  animation: warnBlink 0.28s ease-in-out infinite alternate;
+}
+
+@keyframes warnBlink {
+  from { opacity: 0.65; transform: scale(0.98); }
+  to { opacity: 1; transform: scale(1.03); }
+}
+
+.boost-ready-chip {
+  padding: 1px 8px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  border: 1px solid rgba(148, 179, 214, 0.35);
+  color: var(--text-dim);
+}
+
+.boost-ready-chip.ready {
+  color: #091018;
+  background: var(--cyan);
+  border-color: var(--cyan);
+  box-shadow: 0 0 12px rgba(42, 232, 255, 0.65);
+}
+
+.boost-ready-chip.locked {
+  color: #fff;
+  background: rgba(255, 56, 85, 0.85);
+  border-color: var(--crimson);
+}
+
 .achievement-toast {
   display: flex;
   flex-direction: column;

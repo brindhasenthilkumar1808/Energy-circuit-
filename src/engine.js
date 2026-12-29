@@ -80,6 +80,7 @@ export class RaceEngine {
     this.recoveryTimer = 0;
     this.inDangerLaneClean = false;
     this.dangerLaneEntryShockCount = 0;
+    this.collisionWarning = null; // null | 'HAZARD AHEAD' | 'COLLAPSE AHEAD' | 'OVERHEAT AHEAD' | 'TRAFFIC AHEAD'
     this.callout = null; // { text, tone, timer }
     this.lastSection = '';
     this.rank = 1;
@@ -190,6 +191,7 @@ export class RaceEngine {
     this.recoveryTimer = 0;
     this.inDangerLaneClean = false;
     this.dangerLaneEntryShockCount = 0;
+    this.collisionWarning = null; // null | 'HAZARD AHEAD' | 'COLLAPSE AHEAD' | 'OVERHEAT AHEAD' | 'TRAFFIC AHEAD'
     this.callout = null;
     this.particles = [];
     this.exhaustRings = [];
@@ -872,6 +874,53 @@ export class RaceEngine {
     // Sky parallax & elevation pitch hint
     this.skyOffset += playerSeg.curve * (this.speed / GAME_CONFIG.maxSpeed) * dt * 0.14;
     this.cameraPitchOffset += (this.currentSlope * 10 - this.cameraPitchOffset) * Math.min(1, dt * 6);
+
+    // Phase 19: Real-time Cockpit Look-Ahead Collision Warning Sensor (+2..+9 segments)
+    this.collisionWarning = null;
+    if (this.speed > 2800) {
+      const segs = this.track.segments;
+      for (let look = 2; look <= 9; look++) {
+        const ahead = segs[(playerSeg.index + look) % segs.length];
+        if (
+          ahead.collapsing &&
+          (ahead.collapsing.collapsed || ahead.collapsing.warning) &&
+          this.playerX >= ahead.collapsing.xMin - 0.08 &&
+          this.playerX <= ahead.collapsing.xMax + 0.08
+        ) {
+          this.collisionWarning = 'DECK COLLAPSE AHEAD';
+          break;
+        }
+        if (
+          ahead.overheat &&
+          this.playerX >= ahead.overheat.xMin - 0.06 &&
+          this.playerX <= ahead.overheat.xMax + 0.06
+        ) {
+          this.collisionWarning = 'OVERHEAT ZONE AHEAD';
+          break;
+        }
+        if (ahead.sprites && ahead.sprites.length > 0) {
+          for (const sp of ahead.sprites) {
+            if (!sp.hazard || sp.type === 'plasma_post') continue;
+            if (Math.abs(this.playerX - sp.offset) < (sp.halfHit || 0.14) + 0.09) {
+              this.collisionWarning =
+                sp.type === 'crossing_drone' ? 'CROSSING TRAFFIC' : 'HAZARD AHEAD';
+              break;
+            }
+          }
+        }
+        if (this.collisionWarning) break;
+      }
+      if (!this.collisionWarning) {
+        const trackLen = this.track.totalLength;
+        for (const r of this.rivals) {
+          const dz = ((r.z - (this.position + this.playerZ) + trackLen) % trackLen);
+          if (dz > 250 && dz < 1600 && Math.abs(r.offset - this.playerX) < 0.22 && this.speed > r.speed + 900) {
+            this.collisionWarning = 'TRAFFIC AHEAD';
+            break;
+          }
+        }
+      }
+    }
 
     // 9. Update AI Rivals & Standings
     this.updateRivals(dt, false);

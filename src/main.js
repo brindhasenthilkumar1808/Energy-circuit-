@@ -37,6 +37,10 @@ const els = {
   time: $('hud-time'),
   score: $('hud-score'),
   scoreLabel: $('hud-score-label'),
+  dist: $('hud-dist'),
+  obj: $('hud-obj'),
+  collisionWarn: $('collision-warning'),
+  boostReady: $('hud-boost-ready'),
   section: $('hud-section'),
   callout: $('hud-callout'),
   achToast: $('achievement-toast'),
@@ -305,6 +309,26 @@ function updateHud() {
   els.lap.textContent = String(Math.min(engine.lap, GAME_CONFIG.totalLaps));
   els.time.textContent = formatTime(engine.raceTime);
   if (els.score) els.score.textContent = engine.score.toLocaleString();
+  if (els.dist) els.dist.textContent = `${(engine.totalDistance / 16000).toFixed(1)} KM`;
+  if (els.obj) els.obj.textContent = `${engine.cellsCollected}/15`;
+  if (els.collisionWarn) {
+    if (engine.collisionWarning) {
+      els.collisionWarn.textContent = `▲ ${engine.collisionWarning}`;
+      els.collisionWarn.classList.remove('hidden');
+    } else {
+      els.collisionWarn.classList.add('hidden');
+    }
+  }
+  if (els.boostReady) {
+    const canBurst = engine.depleteLockTimer <= 0 && engine.arc >= 25;
+    els.boostReady.textContent =
+      engine.depleteLockTimer > 0
+        ? 'LOCKED'
+        : canBurst
+        ? 'BOOST READY'
+        : 'LOW EU';
+    els.boostReady.className = `boost-ready-chip${engine.depleteLockTimer > 0 ? ' locked' : canBurst ? ' ready' : ''}`;
+  }
   if (els.scoreLabel) {
     els.scoreLabel.textContent = engine.scoreBoostTimer > 0 ? '2x SCORE' : 'SCORE';
     els.scoreLabel.style.color = engine.scoreBoostTimer > 0 ? '#ffe066' : '';
