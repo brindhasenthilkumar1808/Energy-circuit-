@@ -106,7 +106,7 @@ export class RaceRenderer {
       projectPoint(
         seg.p1,
         state.playerX * roadWidth - x,
-        playerY + GAME_CONFIG.cameraHeight,
+        playerY + dynCamHeight,
         camZ,
         cameraDepth,
         width,
@@ -116,7 +116,7 @@ export class RaceRenderer {
       projectPoint(
         seg.p2,
         state.playerX * roadWidth - x - dx,
-        playerY + GAME_CONFIG.cameraHeight,
+        playerY + dynCamHeight,
         camZ,
         cameraDepth,
         width,
@@ -144,7 +144,7 @@ export class RaceRenderer {
     // Draw elevated neon highway segments back-to-front
     for (let i = drawnSegments.length - 1; i >= 0; i--) {
       const { seg, n } = drawnSegments[i];
-      this.drawSegment(ctx, width, seg, state.time, n);
+      this.drawSegment(ctx, width, seg, state.time, n, roadPulse, speedRatio);
     }
 
     // 3. Collect Rivals on Visible Segments
@@ -283,8 +283,23 @@ export class RaceRenderer {
       speedRatio,
     });
 
-    // 6. Spark / Conduit / Atmospheric Particles
+    // 6. Spark / Conduit / Atmospheric Particles & Velocity-Synced Flank Streaks
     this.drawParticles(ctx, state.particles);
+    if (state.speedParticles && state.speedParticles.length > 0) {
+      ctx.save();
+      for (const sp of state.speedParticles) {
+        const a = Math.max(0, sp.life / sp.maxLife) * 0.68;
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = sp.color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y);
+        const mag = Math.hypot(sp.vx, sp.vy) || 1;
+        ctx.lineTo(sp.x - (sp.vx / mag) * sp.len, sp.y - (sp.vy / mag) * sp.len);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
 
     // 7. Radial Speed Lines & Motion Distortion Edge Streaks during Acceleration Bursts
     if (speedRatio > 0.72 || burstAmt > 0.08 || state.padBoostTimer > 0) {
@@ -448,7 +463,7 @@ export class RaceRenderer {
     ctx.fillRect(0, horizonY, width, height - horizonY);
   }
 
-  drawSegment(ctx, width, seg, time, n) {
+  drawSegment(ctx, width, seg, time, n, roadPulse = 0, speedRatio = 0.6) {
     const x1 = seg.p1.screen.x;
     const y1 = seg.p1.screen.y;
     const w1 = seg.p1.screen.w;
@@ -470,9 +485,10 @@ export class RaceRenderer {
     drawQuad(ctx, x1 - w1 - d1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - d2, y2, '#101824');
     drawQuad(ctx, x1 + w1, y1, x1 + w1 + d1, y1, x2 + w2 + d2, y2, x2 + w2, y2, '#101824');
 
-    // Continuous Illuminated Edge Neon Rails (Amber Left / Cyan Right — unmistakable vertical highway lines!)
-    const rail1 = Math.max(2, w1 * 0.038);
-    const rail2 = Math.max(2, w2 * 0.038);
+    // Continuous Illuminated Edge Neon Rails (width & glow synchronized with vehicle velocity!)
+    const railBoost = 1 + Math.min(0.65, speedRatio * 0.42);
+    const rail1 = Math.max(2, w1 * 0.038 * railBoost);
+    const rail2 = Math.max(2, w2 * 0.038 * railBoost);
     const leftRailCol =
       seg.route && seg.route.hazardSide === -1
         ? seg.isLight
@@ -503,11 +519,11 @@ export class RaceRenderer {
     drawQuad(ctx, x1 + w1 * 0.68, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 * 0.68, y2, PALETTE.cyan);
     ctx.restore();
 
-    // Animated traveling energy wave down the highway deck
-    const wave = Math.sin(seg.index * 0.32 - time * 9.5);
+    // Animated traveling energy wave synchronized with actual vehicle velocity!
+    const wave = Math.sin(seg.index * 0.32 - roadPulse);
     if (wave > 0.78) {
       ctx.save();
-      ctx.globalAlpha = (wave - 0.78) * 0.42;
+      ctx.globalAlpha = (wave - 0.78) * (0.32 + Math.min(0.32, speedRatio * 0.24));
       drawQuad(ctx, x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, '#2ae8ff');
       ctx.restore();
     }
