@@ -175,6 +175,8 @@ function buildCraftSelector() {
 
 function startNewRace() {
   sound.unlock();
+  sound.setEnvironment(selectedTrackId);
+  sound.startMusic();
   engine.setCraft(selectedCraftId);
   if (selectedTrackId === 'apex_sector') {
     engine.setTrack(createSelectedTrack('apex_sector'));
@@ -188,6 +190,7 @@ function startNewRace() {
 }
 
 function showTitle() {
+  sound.stopMusic();
   engine.returnToAttract();
   els.titleScreen.classList.remove('hidden');
   els.pauseScreen.classList.add('hidden');
@@ -201,6 +204,7 @@ function showTitle() {
 }
 
 function showFinishScreen() {
+  sound.stopMusic();
   els.finishScreen.classList.remove('hidden');
   els.resPos.textContent = ordinal(engine.rank);
   els.resTime.textContent = formatTime(engine.raceTime);
