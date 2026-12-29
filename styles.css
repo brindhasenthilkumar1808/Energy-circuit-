@@ -807,6 +807,48 @@ body {
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
 }
 
+.champ-bar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 18px;
+  margin-top: 14px;
+  padding: 6px 20px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--text-dim);
+  background: rgba(10, 16, 26, 0.72);
+  border: 1px solid rgba(148, 179, 214, 0.25);
+  clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+}
+
+.champ-bar strong {
+  color: var(--amber-hot);
+  font-family: var(--font-display);
+  margin-left: 4px;
+}
+
+.craft-card.locked {
+  opacity: 0.56;
+  cursor: not-allowed;
+  border-style: dashed;
+}
+
+.lock-tag {
+  margin-top: 8px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--amber);
+}
+
+.track-pill.cleared {
+  border-color: rgba(42, 232, 255, 0.55);
+  color: #e4fbff;
+}
+
 /* Craft Selector */
 .craft-selector {
   width: 100%;

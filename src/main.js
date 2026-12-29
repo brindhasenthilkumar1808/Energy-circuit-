@@ -1,15 +1,9 @@
 // ENERGY CIRCUIT — Main Entry, Input, HUD Telemetry & Minimap
 
 import { CRAFT_PRESETS, GAME_CONFIG } from './constants.js';
-import {
-  buildHeliosLoop,
-  buildTrainingCircuit,
-  buildSplitStreamHighway,
-  buildVoltageOverview,
-  buildReactorRun,
-  buildBreakerFinale,
-} from './track.js';
+import { buildHeliosLoop, buildTrainingCircuit, buildSplitStreamHighway, buildVoltageOverview, buildReactorRun, buildBreakerFinale } from './track.js';
 import { generateTrack, GENERATOR_PRESETS } from './generator.js';
+import { ProgressStore, CRAFT_UNLOCK_REQUIREMENTS, ACHIEVEMENT_DEFS } from './progress.js';
 import { SoundEngine } from './audio.js';
 import { RaceEngine } from './engine.js';
 import { RaceRenderer } from './renderer.js';
@@ -84,6 +78,7 @@ const els = {
 
 const minimapCtx = els.minimap.getContext('2d');
 const sound = new SoundEngine();
+const progress = new ProgressStore();
 const engine = new RaceEngine(sound);
 const renderer = new RaceRenderer(els.canvas);
 
@@ -114,14 +109,27 @@ function createSelectedTrack(id) {
   return buildHeliosLoop();
 }
 
+function updateChampBar() {
+  const lvlEl = $('cp-levels');
+  const cellEl = $('cp-cells');
+  const spdEl = $('cp-speed');
+  const achEl = $('cp-ach');
+  if (lvlEl) lvlEl.textContent = `${progress.getCompletedChampionshipCount()}/5`;
+  if (cellEl) cellEl.textContent = `${progress.data.totalEnergyCells}`;
+  if (spdEl) spdEl.textContent = `${progress.data.topSpeedRecord} KM/H`;
+  if (achEl) achEl.textContent = `${progress.data.achievements.length}/${ACHIEVEMENT_DEFS.length}`;
+}
+
 function buildTrackSelector() {
   if (!els.trackPills) return;
   els.trackPills.innerHTML = '';
   for (const opt of TRACK_OPTIONS) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `track-pill${opt.id === selectedTrackId ? ' selected' : ''}`;
-    btn.textContent = opt.label;
+    const cleared = Boolean(progress.data.completedLevels[opt.id]);
+    const medal = progress.getMedal(opt.id);
+    btn.className = `track-pill${opt.id === selectedTrackId ? ' selected' : ''}${cleared ? ' cleared' : ''}`;
+    btn.textContent = cleared ? `✓ ${opt.label}${medal === 'GOLD' ? ' ★' : ''}` : opt.label;
     btn.addEventListener('click', () => {
       selectedTrackId = opt.id;
       engine.setTrack(createSelectedTrack(opt.id));
@@ -129,6 +137,7 @@ function buildTrackSelector() {
     });
     els.trackPills.appendChild(btn);
   }
+  updateChampBar();
 }
 
 function formatTime(sec) {
@@ -146,13 +155,15 @@ function ordinal(n) {
   return `${n}TH`;
 }
 
-// Render selectable craft chassis cards
+// Render selectable craft chassis cards with persistent unlock gating
 function buildCraftSelector() {
   els.craftCards.innerHTML = '';
   for (const craft of CRAFT_PRESETS) {
+    const unlocked = progress.isCraftUnlocked(craft.id);
+    const req = CRAFT_UNLOCK_REQUIREMENTS[craft.id];
     const card = document.createElement('button');
     card.type = 'button';
-    card.className = `craft-card${craft.id === selectedCraftId ? ' selected' : ''}`;
+    card.className = `craft-card${craft.id === selectedCraftId ? ' selected' : ''}${unlocked ? '' : ' locked'}`;
     card.innerHTML = `
       <div class="craft-top">
         <span class="craft-name">${craft.name}</span>
@@ -163,8 +174,10 @@ function buildCraftSelector() {
       <div class="craft-stat-row"><span>ACCEL</span><div class="mini-bar"><div style="width:${craft.stats.accel}%"></div></div></div>
       <div class="craft-stat-row"><span>GRIP</span><div class="mini-bar"><div style="width:${craft.stats.grip}%"></div></div></div>
       <div class="craft-stat-row"><span>ARC</span><div class="mini-bar"><div style="width:${craft.stats.arc}%"></div></div></div>
+      ${unlocked ? '' : `<div class="lock-tag">LOCKED · ${req ? req.label : 'EARN IN RACE'}</div>`}
     `;
     card.addEventListener('click', () => {
+      if (!unlocked) return;
       selectedCraftId = craft.id;
       engine.setCraft(craft.id);
       buildCraftSelector();
@@ -205,9 +218,22 @@ function showTitle() {
 
 function showFinishScreen() {
   sound.stopMusic();
+  const outcome = progress.recordRace(selectedTrackId, {
+    rank: engine.rank,
+    raceTime: engine.raceTime,
+    score: engine.score,
+    cellsCollected: engine.cellsCollected,
+    superCellsCollected: engine.superCellsCollected,
+    nearMissCount: engine.nearMissCount,
+    maxSpeedKmh: engine.maxSpeedKmh,
+    peakChain: engine.peakChain,
+  });
+  buildTrackSelector();
+  buildCraftSelector();
   els.finishScreen.classList.remove('hidden');
+  const suffix = outcome.isNewTimeRecord ? ' ★ NEW BEST' : '';
   els.resPos.textContent = ordinal(engine.rank);
-  els.resTime.textContent = formatTime(engine.raceTime);
+  els.resTime.textContent = `${formatTime(engine.raceTime)}${suffix}`;
   els.resBest.textContent = formatTime(engine.bestLapTime);
   els.resMaxSpeed.textContent = `${engine.maxSpeedKmh} KM/H`;
   els.resRoute.textContent = `${engine.getEnergyRoutePercent()}%`;
