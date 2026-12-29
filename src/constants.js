@@ -78,6 +78,18 @@ export const ENERGY_RESERVOIR = {
   drainPerSec: 36, // EU/sec consumed during sustained hold overdrive
 };
 
+// Phase 9: Risk-Reward Balance Constants
+export const RISK_REWARD = {
+  hazardEnergySpill: 14, // EU leaked on heavy crimson hazard collision
+  softWallEnergySpill: 6, // EU leaked on soft outer barrier scrape
+  cleanExitBonusEu: 10, // EU reward for clearing a Danger Lane without a shock
+  nearMissBonusEu: 8, // EU reward for high-speed close shave past hazard/rival
+  nearMissCooldown: 0.75, // prevents spam on single object
+  recoveryWindowSec: 2.6, // comeback window after a shock
+  recoveryBonusEu: 12, // EU surge when hitting an orb/draft during recovery
+  recoveryHullRestore: 12, // % hull restored on successful recovery
+};
+
 GAME_CONFIG.cameraDepth = 1 / Math.tan(((GAME_CONFIG.fieldOfView / 2) * Math.PI) / 180);
 
 // Palette — Industrial Solar-Arc Brutalism (Twilight cobalt-slate + Amber/Cyan conduits + Crimson hazards)

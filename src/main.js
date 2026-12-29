@@ -51,6 +51,9 @@ const els = {
   resRoute: $('res-route'),
   resChain: $('res-chain'),
   resShocks: $('res-shocks'),
+  resCells: $('res-cells'),
+  resNearMiss: $('res-nearmiss'),
+  resOverflow: $('res-overflow'),
   resStandings: $('res-standings'),
   // Buttons
   btnStart: $('btn-start'),
@@ -180,6 +183,9 @@ function showFinishScreen() {
   els.resRoute.textContent = `${engine.getEnergyRoutePercent()}%`;
   els.resChain.textContent = `x${engine.peakChain.toFixed(1)}`;
   els.resShocks.textContent = `${engine.shockCount}`;
+  if (els.resCells) els.resCells.textContent = `${engine.cellsCollected} / ${engine.superCellsCollected}`;
+  if (els.resNearMiss) els.resNearMiss.textContent = `${engine.nearMissCount}`;
+  if (els.resOverflow) els.resOverflow.textContent = `${Math.round(engine.overflowWasted)} EU`;
 
   els.resStandings.innerHTML = engine.standings
     .map(

@@ -1,6 +1,6 @@
 // ENERGY CIRCUIT — Core Simulation Engine, Physics, Risk-Reward Energy Routes & AI
 
-import { GAME_CONFIG, PHYSICS, ENERGY_RESERVOIR, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
+import { GAME_CONFIG, PHYSICS, ENERGY_RESERVOIR, RISK_REWARD, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
 import { buildHeliosLoop, findSegment } from './track.js';
 
 export class RaceEngine {
@@ -68,6 +68,11 @@ export class RaceEngine {
     this.cellsCollected = 0;
     this.superCellsCollected = 0;
     this.shockCount = 0;
+    this.nearMissCount = 0;
+    this.nearMissCooldown = 0;
+    this.recoveryTimer = 0;
+    this.inDangerLaneClean = false;
+    this.dangerLaneEntryShockCount = 0;
     this.callout = null; // { text, tone, timer }
     this.lastSection = '';
     this.rank = 1;
@@ -167,6 +172,11 @@ export class RaceEngine {
     this.cellsCollected = 0;
     this.superCellsCollected = 0;
     this.shockCount = 0;
+    this.nearMissCount = 0;
+    this.nearMissCooldown = 0;
+    this.recoveryTimer = 0;
+    this.inDangerLaneClean = false;
+    this.dangerLaneEntryShockCount = 0;
     this.callout = null;
     this.particles = [];
     this.exhaustRings = [];
@@ -269,6 +279,12 @@ export class RaceEngine {
     }
     if (this.depleteLockTimer > 0) {
       this.depleteLockTimer = Math.max(0, this.depleteLockTimer - dt);
+    }
+    if (this.nearMissCooldown > 0) {
+      this.nearMissCooldown = Math.max(0, this.nearMissCooldown - dt);
+    }
+    if (this.recoveryTimer > 0) {
+      this.recoveryTimer = Math.max(0, this.recoveryTimer - dt);
     }
     this.arcCharging = false;
 
@@ -389,6 +405,24 @@ export class RaceEngine {
       }
     }
 
+    // Track entering/exiting Dangerous Side Energy Lanes for Clean Exit payoff!
+    const nowInDanger = Boolean(this.inConduit && this.activeRoute && this.activeRoute.isDangerLane);
+    if (nowInDanger && !this.inDangerLaneClean) {
+      this.inDangerLaneClean = true;
+      this.dangerLaneEntryShockCount = this.shockCount;
+    } else if (!nowInDanger && this.inDangerLaneClean) {
+      this.inDangerLaneClean = false;
+      if (this.shockCount === this.dangerLaneEntryShockCount && this.shockTimer <= 0) {
+        this.addEnergy(RISK_REWARD.cleanExitBonusEu, 'clean');
+        this.chain = Math.min(3.0, this.chain + 0.25);
+        this.peakChain = Math.max(this.peakChain, this.chain);
+        this.speed += 620;
+        this.sound.playCollect();
+        this.triggerCallout(`CLEAN RISK  +${RISK_REWARD.cleanExitBonusEu} EU`, 'amber', 1.0);
+        this.spawnBurst(viewportW * 0.5, viewportH * 0.84, '#ffae2b', 14, 300);
+      }
+    }
+
     if (this.inConduit) {
       this.energyRouteTime += dt;
       this.conduitStreakTime += dt;
@@ -437,6 +471,14 @@ export class RaceEngine {
           pk.collected = true;
           this.cellsCollected += 1;
           this.addEnergy(pk.value, pk.super ? 'super' : 'std');
+          // Active Recovery Opportunity bonus if picking up energy right after a shock!
+          if (this.recoveryTimer > 0) {
+            this.recoveryTimer = 0;
+            this.addEnergy(RISK_REWARD.recoveryBonusEu);
+            this.hull = Math.min(100, this.hull + RISK_REWARD.recoveryHullRestore);
+            this.speed += 540;
+            this.triggerCallout(`RECOVERY!  +${RISK_REWARD.recoveryBonusEu} EU`, 'cyan', 0.95);
+          }
           if (pk.super) {
             this.superCellsCollected += 1;
             this.conduitStreakTime += 0.8;
@@ -648,16 +690,31 @@ export class RaceEngine {
       }
     }
 
-    // Center Chute flanking arc pylons & Branch median barrier pylons
+    // Center Chute flanking arc pylons, Branch median barrier pylons & Near-Miss adrenaline!
     if (playerSeg.sprites.length > 0 && this.shockTimer <= 0) {
       for (const sp of playerSeg.sprites) {
+        if (!sp.hazard) continue;
         const hitRadius = sp.halfHit || 0.1;
-        if (sp.hazard && Math.abs(this.playerX - sp.offset) < hitRadius) {
+        const distX = Math.abs(this.playerX - sp.offset);
+        if (distX < hitRadius) {
           const pushDir = this.playerX < sp.offset ? -1 : 1;
           this.lateralVel = pushDir * Math.max(1.15, Math.abs(this.lateralVel) * PHYSICS.wallRestitution);
           this.playerX = sp.offset + pushDir * (hitRadius + 0.08);
           this.applyShock(1.0, viewportW, viewportH);
           break;
+        } else if (
+          distX < hitRadius + 0.14 &&
+          this.nearMissCooldown <= 0 &&
+          this.getDisplaySpeed() >= 600
+        ) {
+          // Reward deliberate high-speed close shaves!
+          this.nearMissCooldown = RISK_REWARD.nearMissCooldown;
+          this.nearMissCount += 1;
+          this.addEnergy(RISK_REWARD.nearMissBonusEu, 'near');
+          this.conduitStreakTime += 0.4;
+          this.sound.playCollect();
+          this.triggerCallout(`NEAR MISS  +${RISK_REWARD.nearMissBonusEu} EU`, 'cyan', 0.78);
+          this.spawnBurst(viewportW * 0.5, viewportH * 0.84, '#2ae8ff', 10, 260);
         }
       }
     }
@@ -717,16 +774,20 @@ export class RaceEngine {
 
   applyShock(severity, viewportW, viewportH) {
     this.shockTimer = PHYSICS.collisionCooldown;
+    this.recoveryTimer = RISK_REWARD.recoveryWindowSec;
     this.shake = 0.72 * severity;
-    // Consistent tangential friction scrub proportional to hazard severity
+    // Consistent tangential friction scrub + balanced Energy Reservoir spill penalty!
     const scrub = severity > 0.8 ? PHYSICS.hazardSpeedScrub : PHYSICS.wallSpeedScrub;
+    const spill = severity > 0.8 ? RISK_REWARD.hazardEnergySpill : RISK_REWARD.softWallEnergySpill;
     this.speed *= 1 - scrub;
+    this.arc = Math.max(0, this.arc - spill);
     this.hull = Math.max(15, this.hull - 18 * severity);
     this.conduitStreakTime = 0;
     this.chain = 1.0;
     this.shockCount += 1;
     this.sound.playShock();
-    this.triggerCallout('ARC SHOCK', 'crimson', 0.85);
+    this.triggerCallout(`ARC SHOCK  -${spill} EU`, 'crimson', 0.9);
+    this.triggerArcPop(`-${spill} EU`, 'crimson', 0.72);
     this.spawnBurst(viewportW * 0.5, viewportH * 0.84, '#ff3855', 22, 420);
   }
 
