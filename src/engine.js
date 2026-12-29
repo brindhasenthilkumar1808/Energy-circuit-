@@ -1,6 +1,6 @@
 // ENERGY CIRCUIT — Core Simulation Engine, Physics, Risk-Reward Energy Routes & AI
 
-import { GAME_CONFIG, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
+import { GAME_CONFIG, PHYSICS, CRAFT_PRESETS, RIVAL_SPECS } from './constants.js';
 import { buildHeliosLoop, findSegment } from './track.js';
 
 export class RaceEngine {
@@ -22,6 +22,9 @@ export class RaceEngine {
     this.playerZ = GAME_CONFIG.cameraHeight * GAME_CONFIG.cameraDepth;
     this.playerX = 0;
     this.lateralVel = 0;
+    this.forwardAccelCurrent = 0;
+    this.currentSlope = 0;
+    this.progressiveSpeedBonus = 0;
     this.screenOffsetX = 0;
     this.wheelPhase = 0;
     this.chassisPitch = 0;
@@ -103,6 +106,9 @@ export class RaceEngine {
     this.position = 0;
     this.playerX = 0;
     this.lateralVel = 0;
+    this.forwardAccelCurrent = 0;
+    this.currentSlope = 0;
+    this.progressiveSpeedBonus = 0;
     this.screenOffsetX = 0;
     this.wheelPhase = 0;
     this.chassisPitch = 0;
@@ -253,29 +259,45 @@ export class RaceEngine {
     this.lastSection = playerSeg.section;
     const craft = this.craft;
 
-    // 1. Responsive Steering, Lateral Bite & Weight Transfer Physics
+    // 1. Speed-Sensitive Steering, Tire Lateral Friction & Cornering Momentum
     const speedRatio = this.speed / GAME_CONFIG.maxSpeed;
+    const slope = (playerSeg.p2.world.y - playerSeg.p1.world.y) / GAME_CONFIG.segmentLength;
+    this.currentSlope = slope;
+
     this.drifting = this.input.drift && this.speed > 3200;
     const steerInput = (this.input.right ? 1 : 0) - (this.input.left ? 1 : 0);
-    const grip = craft.handlingMult * (this.drifting ? 1.48 : 1.0);
-    const targetLatVel = steerInput * (1.82 + speedRatio * 0.58) * grip;
-    // Instant counter-steer snap when reversing direction!
+
+    // Speed-sensitive steering curve: agile low-speed turn-in, planted high-speed stability
+    const speedSensitivity = 1 / (1 + Math.pow(speedRatio, 1.45) * PHYSICS.highSpeedSteerDamp);
+    const driftBonus = this.drifting ? 1.38 : 1.0;
+    const targetLatVel =
+      steerInput * PHYSICS.baseSteerSpeed * speedSensitivity * craft.handlingMult * driftBonus;
+
+    // Lateral grip stiffness + instant counter-steer bite + momentum carry during drift
     const reversingSteer = steerInput !== 0 && Math.sign(steerInput) !== Math.sign(this.lateralVel);
-    const latResponse = steerInput === 0 ? 15.5 : reversingSteer ? 20.0 : 12.5;
+    let latResponse = this.drifting ? PHYSICS.driftGripStiffness : PHYSICS.gripStiffness;
+    if (steerInput === 0) {
+      latResponse = this.drifting ? PHYSICS.driftLateralFriction : PHYSICS.lateralFriction;
+    } else if (reversingSteer) {
+      latResponse *= PHYSICS.counterSteerBoost;
+    }
     this.lateralVel += (targetLatVel - this.lateralVel) * Math.min(1, dt * latResponse);
+
+    // Centrifugal cornering force proportional to v^2 * curve (real lateral momentum load!)
+    const cornerLoad =
+      playerSeg.curve * PHYSICS.centrifugalForce * (speedRatio * speedRatio) * GAME_CONFIG.segmentLength;
+    const driftCornerResist = this.drifting ? 0.54 : 1.0;
+    this.lateralVel -= cornerLoad * driftCornerResist * dt * 2.2;
+
     this.playerX += this.lateralVel * dt;
 
-    // Centrifugal curve pull (drifting lets you hold inner energy lines tight!)
-    const driftResist = this.drifting ? 0.52 : 1.0;
-    this.playerX -= playerSeg.curve * 0.0028 * speedRatio * GAME_CONFIG.segmentLength * dt * driftResist;
-
     // Visual craft bank angle & agile horizontal screen throw
-    const targetSteer = Math.max(-1.35, Math.min(1.35, this.lateralVel * (this.drifting ? 0.72 : 0.54)));
+    const targetSteer = Math.max(-1.35, Math.min(1.35, this.lateralVel * (this.drifting ? 0.72 : 0.52)));
     this.steerAngle += (targetSteer - this.steerAngle) * Math.min(1, dt * 14);
     const targetOffset = this.steerAngle * 34;
     this.screenOffsetX += (targetOffset - this.screenOffsetX) * Math.min(1, dt * 10);
 
-    // Wheel spin phase tied directly to velocity
+    // Wheel spin phase tied directly to forward velocity
     this.wheelPhase += this.speed * dt * 0.0052;
 
     // 2. Energy Route & Branching Dual-Deck Detection (Core Risk-Reward Loop)
@@ -381,8 +403,12 @@ export class RaceEngine {
       }
     }
 
-    // 6. Acceleration & Top Speed
-    const baseMax = GAME_CONFIG.maxSpeed * craft.topSpeedMult;
+    // 6. Consistent Longitudinal Physics: Thrust, Friction, Aero Drag, Slope Gravity & Progressive Speed
+    const lapBonus = (this.lap - 1) * PHYSICS.lapSpeedStep;
+    const paceBonus = Math.min(PHYSICS.maxPaceBonus, this.raceTime * PHYSICS.paceRampPerSec);
+    this.progressiveSpeedBonus = lapBonus + paceBonus;
+
+    const baseMax = GAME_CONFIG.maxSpeed * craft.topSpeedMult + this.progressiveSpeedBonus;
     const targetTopSpeed =
       baseMax +
       (this.inConduit ? this.activeRoute.speedBonus : 0) +
@@ -390,28 +416,55 @@ export class RaceEngine {
       (this.padBoostTimer > 0 ? 3400 : 0) +
       (this.drafting ? 1200 : 0);
 
-    const accel = (5900 * craft.accelMult) + (this.boosting ? 7600 : 0) + (this.padBoostTimer > 0 ? 5200 : 0);
     this.accelerating = this.input.up || this.boosting || this.padBoostTimer > 0;
-    this.braking = !this.accelerating && this.input.down && this.speed > 400;
+    this.braking = !this.accelerating && this.input.down && this.speed > 250;
+
+    // Net acceleration force summation (F = F_thrust - F_friction - F_drag - F_slope - F_brake)
+    const powerband = 1.12 - Math.min(0.28, (this.speed / Math.max(1, targetTopSpeed)) * 0.28);
+    let netAccel = 0;
 
     if (this.accelerating) {
-      this.speed += accel * dt;
-    } else if (this.input.down) {
-      this.speed -= 12500 * dt;
-    } else {
-      this.speed -= 3400 * dt;
+      netAccel += PHYSICS.forwardAccel * craft.accelMult * powerband;
+      if (this.boosting) netAccel += PHYSICS.boostAccel;
+      if (this.padBoostTimer > 0) netAccel += PHYSICS.padAccel;
+      if (this.inConduit) netAccel += 1900;
+      if (this.drafting) netAccel += 1100;
     }
 
-    // Chassis squat/dive pitch feedback
-    const targetPitch = this.boosting
-      ? 1.0
-      : this.padBoostTimer > 0
-      ? 0.85
-      : this.accelerating
-      ? 0.42
-      : this.braking
-      ? -0.65
-      : 0;
+    if (this.braking) {
+      netAccel -= PHYSICS.brakeDecel;
+    }
+
+    // Constant rolling friction + shoulder scrub outside clean track width
+    if (this.speed > 0) {
+      netAccel -= PHYSICS.rollingFriction;
+      if (Math.abs(this.playerX) > 0.94 && !this.inConduit) {
+        netAccel -= PHYSICS.shoulderFriction;
+      }
+    }
+
+    // Quadratic aerodynamic drag scaled dynamically against current terminal ceiling
+    const ceilingScale = Math.pow(GAME_CONFIG.maxSpeed / Math.max(GAME_CONFIG.maxSpeed, targetTopSpeed), 2);
+    const aeroDrag = PHYSICS.aeroDragCoeff * ceilingScale * (this.speed * this.speed);
+    netAccel -= aeroDrag;
+
+    // Real elevation slope gravity (climbing loads engine; plunging down drops accelerates momentum!)
+    netAccel -= this.currentSlope * PHYSICS.slopeGravity;
+
+    this.forwardAccelCurrent = netAccel;
+    this.speed += netAccel * dt;
+
+    // Smooth overspeed decay if boost just ended above natural top speed
+    if (this.speed > targetTopSpeed + 400) {
+      this.speed -= (this.speed - targetTopSpeed) * Math.min(1, dt * 3.8);
+    }
+    this.speed = Math.max(0, this.speed);
+
+    // Chassis squat/dive pitch feedback driven by real net acceleration!
+    const targetPitch = Math.max(
+      -0.8,
+      Math.min(1.0, this.boosting ? 1.0 : this.padBoostTimer > 0 ? 0.85 : netAccel / 7200)
+    );
     this.chassisPitch += (targetPitch - this.chassisPitch) * Math.min(1, dt * 9);
 
     // Emit distinctive expanding acceleration rings & rear-tire drift sparks!
@@ -443,17 +496,20 @@ export class RaceEngine {
     }
     this.speed = Math.max(0, this.speed);
 
-    // 7. Hazard Wall / Arc Pylon Collisions (Real Risk!)
+    // 7. Elastic-Damped Wall / Barrier / Arc Pylon Collision Response
     if (this.shockTimer > 0) this.shockTimer -= dt;
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 2.4);
 
-    // Outer plasma barriers at track edge (|playerX| > 1.03)
+    // Outer barriers at track edge (|playerX| > 1.02)
     if (Math.abs(this.playerX) > 1.02) {
-      const hitHazard =
-        playerSeg.route && playerSeg.route.hazardSide === Math.sign(this.playerX);
-      this.playerX = Math.sign(this.playerX) * 0.99;
+      const side = Math.sign(this.playerX);
+      const hitHazard = playerSeg.route && playerSeg.route.hazardSide === side;
+      const impactNormalVel = Math.abs(this.lateralVel);
+      this.playerX = side * 0.99;
+      // Restitution bounce away from barrier
+      this.lateralVel = -side * Math.max(0.65, impactNormalVel * PHYSICS.wallRestitution);
       if (this.shockTimer <= 0) {
-        this.applyShock(hitHazard ? 1.0 : 0.55, viewportW, viewportH);
+        this.applyShock(hitHazard ? 1.0 : Math.min(0.8, 0.45 + impactNormalVel * 0.18), viewportW, viewportH);
       }
     }
 
@@ -462,8 +518,10 @@ export class RaceEngine {
       for (const sp of playerSeg.sprites) {
         const hitRadius = sp.halfHit || 0.1;
         if (sp.hazard && Math.abs(this.playerX - sp.offset) < hitRadius) {
+          const pushDir = this.playerX < sp.offset ? -1 : 1;
+          this.lateralVel = pushDir * Math.max(1.15, Math.abs(this.lateralVel) * PHYSICS.wallRestitution);
+          this.playerX = sp.offset + pushDir * (hitRadius + 0.08);
           this.applyShock(1.0, viewportW, viewportH);
-          this.playerX += (this.playerX < sp.offset ? -1 : 1) * (hitRadius + 0.08);
           break;
         }
       }
@@ -496,7 +554,7 @@ export class RaceEngine {
         this.lap += 1;
         this.sound.playLap(false);
         this.triggerCallout(
-          this.lap === GAME_CONFIG.totalLaps ? 'FINAL LAP!' : `LAP ${this.lap}`,
+          this.lap === GAME_CONFIG.totalLaps ? 'FINAL LAP · MAX PACE' : `LAP ${this.lap} · PACE UP`,
           'amber',
           1.4
         );
@@ -505,8 +563,7 @@ export class RaceEngine {
 
     // Sky parallax & elevation pitch hint
     this.skyOffset += playerSeg.curve * (this.speed / GAME_CONFIG.maxSpeed) * dt * 0.14;
-    const slope = (playerSeg.p2.world.y - playerSeg.p1.world.y) / GAME_CONFIG.segmentLength;
-    this.cameraPitchOffset += (slope * 10 - this.cameraPitchOffset) * Math.min(1, dt * 6);
+    this.cameraPitchOffset += (this.currentSlope * 10 - this.cameraPitchOffset) * Math.min(1, dt * 6);
 
     // 9. Update AI Rivals & Standings
     this.updateRivals(dt, false);
@@ -523,9 +580,11 @@ export class RaceEngine {
   }
 
   applyShock(severity, viewportW, viewportH) {
-    this.shockTimer = 0.42;
+    this.shockTimer = PHYSICS.collisionCooldown;
     this.shake = 0.72 * severity;
-    this.speed *= severity > 0.8 ? 0.62 : 0.78;
+    // Consistent tangential friction scrub proportional to hazard severity
+    const scrub = severity > 0.8 ? PHYSICS.hazardSpeedScrub : PHYSICS.wallSpeedScrub;
+    this.speed *= 1 - scrub;
     this.hull = Math.max(15, this.hull - 18 * severity);
     this.conduitStreakTime = 0;
     this.chain = 1.0;
@@ -570,19 +629,21 @@ export class RaceEngine {
       r.z = (r.z + d) % this.track.totalLength;
       r.totalDistance += d;
 
-      // Simple player-vs-rival bump check
+      // Momentum-exchange collision impulse between player & rival
       if (!isAttract && this.mode === 'racing') {
         const dz = Math.abs(
           ((r.z - (this.position + this.playerZ) + this.track.totalLength * 1.5) %
             this.track.totalLength) -
             this.track.totalLength * 0.5
         );
-        if (dz < 210 && Math.abs(r.offset - this.playerX) < 0.24) {
+        if (dz < 220 && Math.abs(r.offset - this.playerX) < 0.24) {
           const push = Math.sign(this.playerX - r.offset) || 1;
+          this.lateralVel += push * PHYSICS.rivalBounceImpulse;
           this.playerX += push * 0.14;
-          r.offset -= push * 0.12;
-          this.speed *= 0.92;
-          this.shake = Math.max(this.shake, 0.3);
+          r.offset -= push * 0.14;
+          r.speed *= 1 - PHYSICS.rivalSpeedLoss * 0.6;
+          this.speed *= 1 - PHYSICS.rivalSpeedLoss;
+          this.shake = Math.max(this.shake, 0.34);
         }
       }
     }

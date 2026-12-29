@@ -184,31 +184,41 @@ export class RaceRenderer {
       }
     }
 
-    // 5. Player Hovercraft
-    const pScreenX = width * 0.5;
+    // 5. Engineered Futuristic Player Hyper-Racer
+    const pScreenX = width * 0.5 + (state.screenOffsetX || 0);
     const pScreenY =
-      height * 0.845 +
-      Math.sin(state.time * 9) * 2.6 +
-      (state.boosting ? -6 : 0) +
+      height * 0.842 +
+      Math.sin(state.time * 9) * 2.2 +
+      (state.chassisPitch || 0) * 6 +
       (state.shockTimer > 0 ? Math.sin(state.time * 65) * 4 : 0);
-    const pWidth = Math.min(250, Math.max(155, width * 0.165));
+    const pWidth = Math.min(285, Math.max(175, width * 0.185));
+
+    // Expanding sonic/plasma acceleration rings behind thrusters
+    if (state.exhaustRings && state.exhaustRings.length > 0) {
+      this.drawExhaustRings(ctx, pScreenX, pScreenY + pWidth * 0.08, pWidth, state.exhaustRings);
+    }
 
     if (state.inConduit && state.activeRoute) {
       this.drawConduitTether(ctx, pScreenX, pScreenY - 12, state.activeRoute, state.time, width);
     }
 
-    this.drawHovercraft(ctx, pScreenX, pScreenY, pWidth, {
+    this.drawPlayerVehicle(ctx, pScreenX, pScreenY, pWidth, {
       primary: state.craft.primary,
       secondary: state.craft.secondary,
       accent: state.craft.accent,
       exhaust: state.boosting ? PALETTE.cyanHot : state.craft.exhaust,
       steer: state.steerAngle,
+      wheelPhase: state.wheelPhase || 0,
+      arc: state.arc || 0,
+      pitch: state.chassisPitch || 0,
+      accelerating: state.accelerating,
+      braking: state.braking,
       drifting: state.drifting,
       boosting: state.boosting || state.padBoostTimer > 0,
       inConduit: state.inConduit,
       shocked: state.shockTimer > 0,
-      bob: 0,
-      isPlayer: true,
+      time: state.time,
+      speedRatio,
     });
 
     // 6. Spark / Conduit / Atmospheric Particles
@@ -753,6 +763,316 @@ export class RaceRenderer {
       ctx.fillStyle = isCheckpoint ? '#ffffff' : accent;
       ctx.fillText(seg.gantry.label, x, topY + beamH * 0.44);
     }
+    ctx.restore();
+  }
+
+  drawExhaustRings(ctx, cx, cy, w, rings) {
+    for (const r of rings) {
+      const t = r.age / r.maxAge;
+      const alpha = (1 - t) * (r.strong ? 0.62 : 0.36);
+      const rx = w * (0.24 + t * (r.strong ? 0.72 : 0.44));
+      const ry = w * (0.07 + t * (r.strong ? 0.22 : 0.14));
+      const y = cy + t * (r.strong ? 56 : 32);
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, alpha);
+      ctx.strokeStyle = r.color;
+      ctx.lineWidth = r.strong ? 3.5 * (1 - t * 0.5) : 2.0 * (1 - t * 0.4);
+      ctx.beginPath();
+      ctx.ellipse(cx, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  // Phase 3: Aggressive Engineered Futuristic Player Vehicle
+  // Features: 4 animated mag-wheels (tread spin + front steering articulation),
+  // twin exposed glowing energy chambers (diegetic live ARC charge level),
+  // active rear aero wing, triple shock-diamond thrusters & underbody glow.
+  drawPlayerVehicle(ctx, cx, cy, w, opts) {
+    const h = w * 0.4;
+    const tilt = opts.steer * 0.22;
+    const arcNorm = Math.max(0, Math.min(1, opts.arc / 100));
+    const energyCol = opts.boosting
+      ? PALETTE.cyanHot
+      : opts.inConduit
+      ? PALETTE.amberHot
+      : opts.arc >= GAME_CONFIG.arcBoostMin
+      ? PALETTE.cyan
+      : PALETTE.amber;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(tilt);
+
+    // 1. Dynamic Underbody Neon Ground Glow & Ground Contact Shadow
+    const underGlow = ctx.createRadialGradient(0, h * 0.32, 6, 0, h * 0.36, w * 0.58);
+    if (opts.shocked) {
+      underGlow.addColorStop(0, 'rgba(255, 56, 85, 0.72)');
+      underGlow.addColorStop(1, 'rgba(255, 56, 85, 0)');
+    } else if (opts.boosting) {
+      underGlow.addColorStop(0, 'rgba(42, 232, 255, 0.72)');
+      underGlow.addColorStop(1, 'rgba(42, 232, 255, 0)');
+    } else if (opts.inConduit) {
+      underGlow.addColorStop(0, 'rgba(255, 174, 43, 0.65)');
+      underGlow.addColorStop(1, 'rgba(255, 174, 43, 0)');
+    } else {
+      underGlow.addColorStop(0, 'rgba(42, 232, 255, 0.28)');
+      underGlow.addColorStop(1, 'rgba(42, 232, 255, 0)');
+    }
+    ctx.fillStyle = underGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, h * 0.4, w * 0.58, h * 0.26, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.62)';
+    ctx.beginPath();
+    ctx.ellipse(0, h * 0.34, w * 0.48, h * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. Wingtip & Tire Slip Energy Trails under hard accel / boost
+    if (opts.boosting || (opts.accelerating && opts.speedRatio > 0.65)) {
+      ctx.save();
+      const trailLen = opts.boosting ? h * 1.45 : h * 0.68;
+      const trailCol = opts.boosting ? PALETTE.cyan : opts.inConduit ? PALETTE.amber : opts.secondary;
+      for (const sx of [-0.46, 0.46]) {
+        const g = ctx.createLinearGradient(w * sx, h * 0.04, w * sx, h * 0.04 + trailLen);
+        g.addColorStop(0, trailCol);
+        g.addColorStop(1, 'rgba(42, 232, 255, 0)');
+        ctx.strokeStyle = g;
+        ctx.globalAlpha = opts.boosting ? 0.65 : 0.32;
+        ctx.lineWidth = opts.boosting ? 4.5 : 2.2;
+        ctx.beginPath();
+        ctx.moveTo(w * sx, h * 0.02);
+        ctx.lineTo(w * sx * 1.12, h * 0.02 + trailLen);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 3. Articulated Front Steering Wheels (peeking out of forward aero fenders)
+    const drawWheel = (wx, wy, ww, wh, steerAmt, isRear) => {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.rotate(steerAmt);
+      // Armored tire carcass
+      ctx.fillStyle = '#0d1219';
+      ctx.strokeStyle = '#2b394d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(-ww / 2, -wh / 2, ww, wh, Math.min(ww, wh) * 0.24);
+      ctx.fill();
+      ctx.stroke();
+
+      // Animated high-speed scrolling tread ribs!
+      ctx.save();
+      ctx.beginPath();
+      ctx.roundRect(-ww / 2 + 1, -wh / 2 + 1, ww - 2, wh - 2, Math.min(ww, wh) * 0.2);
+      ctx.clip();
+      const ribSpacing = Math.max(5, wh * 0.26);
+      const scroll = ((opts.wheelPhase * 12) % ribSpacing + ribSpacing) % ribSpacing;
+      ctx.fillStyle = 'rgba(130, 165, 200, 0.28)';
+      for (let ry = -wh / 2 - ribSpacing + scroll; ry < wh / 2 + ribSpacing; ry += ribSpacing) {
+        ctx.fillRect(-ww / 2 + 2, ry, ww - 4, Math.max(2, ribSpacing * 0.36));
+      }
+      ctx.restore();
+
+      // Glowing magnetic rim energy strip along inner wheel edge
+      const rimCol = opts.boosting ? PALETTE.cyanHot : opts.inConduit ? PALETTE.amber : isRear ? opts.secondary : 'rgba(160,210,255,0.45)';
+      ctx.fillStyle = rimCol;
+      ctx.globalAlpha = opts.boosting || opts.inConduit ? 0.95 : 0.6;
+      const sideEdge = wx < 0 ? ww / 2 - 3 : -ww / 2 + 1;
+      ctx.fillRect(sideEdge, -wh * 0.38, 2.5, wh * 0.76);
+      ctx.restore();
+    };
+
+    const frontTurn = opts.steer * 0.26;
+    drawWheel(-w * 0.37, -h * 0.25, w * 0.11, h * 0.32, frontTurn, false);
+    drawWheel(w * 0.37, -h * 0.25, w * 0.11, h * 0.32, frontTurn, false);
+
+    // 4. Massive Wide Rear Drive Wheels
+    drawWheel(-w * 0.44, h * 0.1, w * 0.155, h * 0.42, opts.steer * 0.05, true);
+    drawWheel(w * 0.44, h * 0.1, w * 0.155, h * 0.42, opts.steer * 0.05, true);
+
+    // 5. Lower Rear Diffuser & Triple Plasma Exhaust Afterburners
+    const accelFactor = opts.boosting ? 1.85 : opts.accelerating ? 1.18 : 0.55;
+    const flicker = 0.85 + Math.random() * 0.32;
+    const drawPlume = (ex, ey, fw, fh, coreCol) => {
+      const grad = ctx.createRadialGradient(ex, ey + fh * 0.12, 2, ex, ey + fh * 0.22, fh);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.28, coreCol);
+      grad.addColorStop(1, 'rgba(42,232,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(ex, ey + fh * 0.25, fw, fh * 0.7, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Crisp shock-diamond inner cone on hard accel/boost
+      if (opts.boosting || opts.accelerating) {
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.beginPath();
+        ctx.moveTo(ex - fw * 0.45, ey);
+        ctx.lineTo(ex + fw * 0.45, ey);
+        ctx.lineTo(ex, ey + fh * (opts.boosting ? 0.62 : 0.38));
+        ctx.closePath();
+        ctx.fill();
+      }
+    };
+    drawPlume(-w * 0.22, h * 0.18, w * 0.085, h * 0.68 * accelFactor * flicker, opts.exhaust);
+    drawPlume(w * 0.22, h * 0.18, w * 0.085, h * 0.68 * accelFactor * flicker, opts.exhaust);
+    drawPlume(0, h * 0.2, w * 0.072, h * 0.58 * accelFactor * flicker, energyCol);
+
+    // 6. Sculpted Aggressive Chassis Under-Tray & Side Intake Pods
+    ctx.fillStyle = opts.accent;
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.82); // razor nose splitter
+    ctx.lineTo(w * 0.19, -h * 0.56);
+    ctx.lineTo(w * 0.43, -h * 0.22); // sharp front fender blade
+    ctx.lineTo(w * 0.38, h * 0.14);
+    ctx.lineTo(w * 0.26, h * 0.26);
+    ctx.lineTo(-w * 0.26, h * 0.26);
+    ctx.lineTo(-w * 0.38, h * 0.14);
+    ctx.lineTo(-w * 0.43, -h * 0.22);
+    ctx.lineTo(-w * 0.19, -h * 0.56);
+    ctx.closePath();
+    ctx.fill();
+
+    // 7. Armored Primary Fuselage Panels
+    ctx.fillStyle = opts.shocked ? PALETTE.crimson : opts.primary;
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.78);
+    ctx.lineTo(w * 0.16, -h * 0.44);
+    ctx.lineTo(w * 0.34, -h * 0.12);
+    ctx.lineTo(w * 0.28, h * 0.18);
+    ctx.lineTo(0, h * 0.24);
+    ctx.lineTo(-w * 0.28, h * 0.18);
+    ctx.lineTo(-w * 0.34, -h * 0.12);
+    ctx.lineTo(-w * 0.16, -h * 0.44);
+    ctx.closePath();
+    ctx.fill();
+
+    // Aggressive secondary aero livery slashes
+    ctx.fillStyle = opts.secondary;
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.32, -h * 0.08);
+    ctx.lineTo(-w * 0.14, -h * 0.42);
+    ctx.lineTo(-w * 0.09, -h * 0.38);
+    ctx.lineTo(-w * 0.24, h * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(w * 0.32, -h * 0.08);
+    ctx.lineTo(w * 0.14, -h * 0.42);
+    ctx.lineTo(w * 0.09, -h * 0.38);
+    ctx.lineTo(w * 0.24, h * 0.14);
+    ctx.closePath();
+    ctx.fill();
+
+    // 8. Low-Slung Smoked Cockpit Canopy
+    ctx.fillStyle = '#070e18';
+    ctx.beginPath();
+    ctx.moveTo(0, -h * 0.62);
+    ctx.lineTo(w * 0.1, -h * 0.18);
+    ctx.lineTo(0, -h * 0.02);
+    ctx.lineTo(-w * 0.1, -h * 0.18);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.strokeStyle = opts.inConduit ? PALETTE.amberHot : opts.secondary;
+    ctx.lineWidth = Math.max(1.4, w * 0.01);
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.085, -h * 0.2);
+    ctx.lineTo(0, -h * 0.56);
+    ctx.lineTo(w * 0.085, -h * 0.2);
+    ctx.stroke();
+
+    // 9. TWIN EXPOSED GLOWING ENERGY CHAMBERS (Diegetic Live ARC Charge Level!)
+    const drawEnergyChamber = (side) => {
+      const cxTube = side * w * 0.185;
+      const topY = -h * 0.14;
+      const tubeW = w * 0.072;
+      const tubeH = h * 0.31;
+
+      // Recessed dark titanium glass housing
+      ctx.fillStyle = '#090f18';
+      ctx.strokeStyle = '#33465d';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cxTube - tubeW / 2, topY, tubeW, tubeH, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      // Glowing live plasma fill rising with state.arc (0..100%)
+      const fillH = Math.max(tubeH * 0.12, tubeH * arcNorm);
+      const fillY = topY + tubeH - fillH;
+      ctx.save();
+      ctx.shadowColor = energyCol;
+      ctx.shadowBlur = opts.boosting || opts.inConduit ? 18 : 10;
+      ctx.fillStyle = energyCol;
+      ctx.beginPath();
+      ctx.roundRect(cxTube - tubeW * 0.36, fillY + 1, tubeW * 0.72, fillH - 2, 2);
+      ctx.fill();
+
+      // Hot inner plasma core pulse
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(opts.time * 24 + side);
+      ctx.fillRect(cxTube - tubeW * 0.12, fillY + 2, tubeW * 0.24, Math.max(2, fillH - 4));
+      ctx.restore();
+
+      // Containment cage rings across glass chamber
+      ctx.fillStyle = '#1b2636';
+      ctx.fillRect(cxTube - tubeW * 0.56, topY + tubeH * 0.32, tubeW * 1.12, 2.5);
+      ctx.fillRect(cxTube - tubeW * 0.56, topY + tubeH * 0.66, tubeW * 1.12, 2.5);
+    };
+    drawEnergyChamber(-1);
+    drawEnergyChamber(1);
+
+    // Central spine reactor core
+    ctx.save();
+    ctx.shadowColor = energyCol;
+    ctx.shadowBlur = opts.boosting ? 20 : 12;
+    ctx.fillStyle = energyCol;
+    ctx.beginPath();
+    ctx.ellipse(0, h * 0.04, w * 0.04, h * 0.11, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(0, h * 0.04, w * 0.018, h * 0.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // 10. High-Downforce Active Rear Aero Wing (tilts with steering & flares on brake!)
+    const wingY = h * 0.01 - (opts.pitch || 0) * 4;
+    ctx.fillStyle = '#111824';
+    ctx.beginPath();
+    ctx.moveTo(-w * 0.44, wingY - h * 0.12);
+    ctx.lineTo(w * 0.44, wingY - h * 0.12);
+    ctx.lineTo(w * 0.41, wingY - h * 0.01);
+    ctx.lineTo(-w * 0.41, wingY - h * 0.01);
+    ctx.closePath();
+    ctx.fill();
+
+    // Wing LED brake / overdrive strip
+    ctx.fillStyle = opts.braking
+      ? PALETTE.crimson
+      : opts.boosting
+      ? PALETTE.cyanHot
+      : opts.inConduit
+      ? PALETTE.amberHot
+      : opts.secondary;
+    ctx.fillRect(-w * 0.41, wingY - h * 0.04, w * 0.82, Math.max(2, h * 0.032));
+
+    // Twin vertical wing endplates
+    ctx.fillStyle = opts.accent;
+    ctx.fillRect(-w * 0.45, wingY - h * 0.18, w * 0.035, h * 0.24);
+    ctx.fillRect(w * 0.415, wingY - h * 0.18, w * 0.035, h * 0.24);
+
+    // 11. Rear Diffuser Thruster Nozzles
+    ctx.fillStyle = '#121822';
+    ctx.fillRect(-w * 0.29, h * 0.16, w * 0.14, h * 0.12);
+    ctx.fillRect(w * 0.15, h * 0.16, w * 0.14, h * 0.12);
+    ctx.fillStyle = opts.boosting ? PALETTE.cyanHot : opts.exhaust;
+    ctx.fillRect(-w * 0.26, h * 0.19, w * 0.08, h * 0.06);
+    ctx.fillRect(w * 0.18, h * 0.19, w * 0.08, h * 0.06);
+
     ctx.restore();
   }
 

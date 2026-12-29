@@ -28,6 +28,42 @@ export const GAME_CONFIG = {
   checkpointArcBonus: 12, // bonus ARC surge on illuminated checkpoint pass
 };
 
+// Phase 4: Consistent Driving Physics Constants (fixed-timestep dt = 1/60s)
+export const PHYSICS = {
+  // Longitudinal forces (world units / s^2)
+  forwardAccel: 6850,
+  boostAccel: 8600,
+  padAccel: 5800,
+  brakeDecel: 14500,
+  rollingFriction: 1150, // constant mag-rail / tire friction
+  aeroDragCoeff: 0.0000245, // quadratic drag: F_drag = c * v^2
+  shoulderFriction: 3800, // extra scrub when riding outside |x| > 0.94
+  slopeGravity: 3200, // hill-climb load & downhill momentum gain
+
+  // Progressive speed escalation (faster each lap + sustained pace)
+  lapSpeedStep: 520, // +~30 km/h ceiling unlocked per lap
+  paceRampPerSec: 18, // gentle continuous pace escalation during race
+  maxPaceBonus: 1350, // cap on time-based pace bonus
+
+  // Steering sensitivity & lateral momentum
+  baseSteerSpeed: 2.05,
+  highSpeedSteerDamp: 0.34, // keeps 1,000+ km/h steering planted & controllable
+  gripStiffness: 13.5, // normal lateral tire response
+  driftGripStiffness: 6.8, // drift allows smooth lateral momentum carry
+  counterSteerBoost: 1.55, // crisp snap when reversing steer direction
+  lateralFriction: 15.0, // lateral damping when steer input released
+  driftLateralFriction: 5.2,
+  centrifugalForce: 0.0031, // real cornering load scaled by speed^2 * curve
+
+  // Collision response (restitution & friction)
+  wallRestitution: 0.42, // damped bounce off barriers
+  wallSpeedScrub: 0.22, // tangential velocity lost on wall scrape
+  hazardSpeedScrub: 0.36, // stronger speed bleed on crimson plasma hit
+  rivalBounceImpulse: 0.85, // momentum exchange on rival bump
+  rivalSpeedLoss: 0.08,
+  collisionCooldown: 0.38,
+};
+
 GAME_CONFIG.cameraDepth = 1 / Math.tan(((GAME_CONFIG.fieldOfView / 2) * Math.PI) / 180);
 
 // Palette — Industrial Solar-Arc Brutalism (Twilight cobalt-slate + Amber/Cyan conduits + Crimson hazards)
