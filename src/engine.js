@@ -47,6 +47,7 @@ export class RaceEngine {
     this.inConduit = false;
     this.activeRoute = null;
     this.conduitStreakTime = 0;
+    this.sideChainCount = 0;
     this.chain = 1.0;
     this.peakChain = 1.0;
     this.padBoostTimer = 0;
@@ -67,6 +68,10 @@ export class RaceEngine {
     this.energyRouteTime = 0;
     this.cellsCollected = 0;
     this.superCellsCollected = 0;
+    this.sideChainCount = 0;
+    this.score = 0;
+    this.scoreBoostTimer = 0;
+    this.achievement = null; // { title, sub, timer }
     this.shockCount = 0;
     this.nearMissCount = 0;
     this.nearMissCooldown = 0;
@@ -155,6 +160,7 @@ export class RaceEngine {
     this.inConduit = false;
     this.activeRoute = null;
     this.conduitStreakTime = 0;
+    this.sideChainCount = 0;
     this.chain = 1.0;
     this.peakChain = 1.0;
     this.padBoostTimer = 0;
@@ -172,6 +178,10 @@ export class RaceEngine {
     this.energyRouteTime = 0;
     this.cellsCollected = 0;
     this.superCellsCollected = 0;
+    this.sideChainCount = 0;
+    this.score = 0;
+    this.scoreBoostTimer = 0;
+    this.achievement = null; // { title, sub, timer }
     this.shockCount = 0;
     this.nearMissCount = 0;
     this.nearMissCooldown = 0;
@@ -212,6 +222,16 @@ export class RaceEngine {
 
   triggerArcPop(text, tone = 'amber', duration = 0.72) {
     this.arcPop = { text, tone, timer: duration };
+  }
+
+  triggerAchievement(title, sub, duration = 2.1) {
+    this.achievement = { title, sub, timer: duration };
+    this.sound.playAchievement();
+  }
+
+  awardScore(basePts) {
+    const mult = this.chain * (this.scoreBoostTimer > 0 ? 2.0 : 1.0);
+    this.score += Math.round(basePts * mult);
   }
 
   addEnergy(amount, sourceLabel = null) {
@@ -277,6 +297,13 @@ export class RaceEngine {
     if (this.arcPop) {
       this.arcPop.timer -= dt;
       if (this.arcPop.timer <= 0) this.arcPop = null;
+    }
+    if (this.achievement) {
+      this.achievement.timer -= dt;
+      if (this.achievement.timer <= 0) this.achievement = null;
+    }
+    if (this.scoreBoostTimer > 0) {
+      this.scoreBoostTimer = Math.max(0, this.scoreBoostTimer - dt);
     }
     if (this.depleteLockTimer > 0) {
       this.depleteLockTimer = Math.max(0, this.depleteLockTimer - dt);
@@ -479,6 +506,27 @@ export class RaceEngine {
           pk.collected = true;
           this.cellsCollected += 1;
           this.addEnergy(pk.value, pk.super ? 'super' : 'std');
+          // Phase 17: Consecutive Side-Lane Energy Chain Bonuses!
+          const isSideLane = Math.abs(pk.offset) >= 0.45 || pk.super;
+          if (isSideLane) {
+            this.sideChainCount += 1;
+            this.chain = Math.min(4.0, Math.max(this.chain, 1.0 + Math.min(3.0, this.sideChainCount * 0.25)));
+            this.peakChain = Math.max(this.peakChain, this.chain);
+            if (this.sideChainCount === 3) {
+              this.scoreBoostTimer = 6.0;
+              this.triggerAchievement('CHAIN x3 UNLOCKED', '2x SCORE BOOST · +0.3s BURST', 2.2);
+              this.spawnBurst(viewportW * 0.5, viewportH * 0.36, '#ffe066', 24, 420);
+            } else if (this.sideChainCount === 6) {
+              this.scoreBoostTimer = 8.0;
+              this.triggerAchievement('OVERLOAD STREAK x6!', '2x SCORE BOOST · +0.6s BURST', 2.4);
+              this.spawnBurst(viewportW * 0.5, viewportH * 0.36, '#2ae8ff', 28, 460);
+            } else if (this.sideChainCount === 10) {
+              this.scoreBoostTimer = 10.0;
+              this.triggerAchievement('LEGENDARY CHAIN x10!', 'MAX OVERDRIVE · 2x SCORE', 2.8);
+              this.spawnBurst(viewportW * 0.5, viewportH * 0.36, '#ffe066', 36, 520);
+            }
+          }
+          this.awardScore(pk.super ? 250 : 100);
           // Active Recovery Opportunity bonus if picking up energy right after a shock!
           if (this.recoveryTimer > 0) {
             this.recoveryTimer = 0;
@@ -530,8 +578,10 @@ export class RaceEngine {
       this.arc >= ENERGY_RESERVOIR.boostMinReserve
     ) {
       // Convert discrete EU immediately into an explosive temporary speed surge!
+      // Phase 17: Active Energy Chain EXTENDS surge burst duration (+0.18s per tier)!
+      const chainBonusSec = Math.min(0.72, Math.max(0, (this.chain - 1.0) * 0.24));
       this.arc = Math.max(0, this.arc - ENERGY_RESERVOIR.burstCost);
-      this.burstTimer = ENERGY_RESERVOIR.burstDuration;
+      this.burstTimer = ENERGY_RESERVOIR.burstDuration + chainBonusSec;
       this.burstsTriggered += 1;
       this.speed += ENERGY_RESERVOIR.burstSpeedKick;
       this.boosting = true;
@@ -850,6 +900,7 @@ export class RaceEngine {
     this.arc = Math.max(0, this.arc - spill);
     this.hull = Math.max(15, this.hull - 18 * severity);
     this.conduitStreakTime = 0;
+    this.sideChainCount = 0;
     this.chain = 1.0;
     this.shockCount += 1;
     this.sound.playShock();

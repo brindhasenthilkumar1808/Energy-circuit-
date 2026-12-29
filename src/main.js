@@ -35,8 +35,13 @@ const els = {
   pos: $('hud-pos'),
   lap: $('hud-lap'),
   time: $('hud-time'),
+  score: $('hud-score'),
+  scoreLabel: $('hud-score-label'),
   section: $('hud-section'),
   callout: $('hud-callout'),
+  achToast: $('achievement-toast'),
+  achTitle: $('ach-title'),
+  achSub: $('ach-sub'),
   hullVal: $('hud-hull-val'),
   hullFill: $('hud-hull-fill'),
   chainBadge: $('chain-badge'),
@@ -299,6 +304,20 @@ function updateHud() {
   els.pos.textContent = String(engine.rank);
   els.lap.textContent = String(Math.min(engine.lap, GAME_CONFIG.totalLaps));
   els.time.textContent = formatTime(engine.raceTime);
+  if (els.score) els.score.textContent = engine.score.toLocaleString();
+  if (els.scoreLabel) {
+    els.scoreLabel.textContent = engine.scoreBoostTimer > 0 ? '2x SCORE' : 'SCORE';
+    els.scoreLabel.style.color = engine.scoreBoostTimer > 0 ? '#ffe066' : '';
+  }
+  if (els.achToast) {
+    if (engine.achievement) {
+      els.achTitle.textContent = engine.achievement.title;
+      els.achSub.textContent = engine.achievement.sub;
+      els.achToast.classList.remove('hidden');
+    } else {
+      els.achToast.classList.add('hidden');
+    }
+  }
   els.section.textContent = engine.lastSection || 'HELIOS LOOP';
 
   const kmh = engine.getDisplaySpeed();

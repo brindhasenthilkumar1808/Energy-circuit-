@@ -201,6 +201,25 @@ export class SoundEngine {
     osc.stop(now + (go ? 0.4 : 0.2));
   }
 
+  playAchievement() {
+    if (!this.ready || !this.ctx || this.muted) return;
+    const now = this.ctx.currentTime;
+    const chord = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    chord.forEach((f, i) => {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'triangle';
+      const t = now + i * 0.055;
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.connect(gain);
+      gain.connect(this.master);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
   playDeplete() {
     if (!this.ready || !this.ctx || this.muted) return;
     const now = this.ctx.currentTime;
